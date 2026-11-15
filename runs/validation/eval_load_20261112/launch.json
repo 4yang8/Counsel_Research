@@ -1,0 +1,11 @@
+{
+  "pid": 3081046,
+  "host": "n30",
+  "time": 1794479702.6352873,
+  "command": [
+    "bash",
+    "eval/run.sh",
+    "--workers",
+    "10"
+  ]
+}

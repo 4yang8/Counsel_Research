@@ -34,13 +34,13 @@ def common_done(session):
     return session['next_actor'] == 'client'
 
 
-def fork(server, common, branch, job_id):
+def fork(server, common, branch, job_id, storage_target=None):
     """Create a branch session from the finished common session."""
     if branch not in BRANCHES:
         raise ValueError('분기 종류가 올바르지 않습니다.')
     if common.get('compare', {}).get('branch') != 'common' or not common_done(common):
         raise ValueError('완료된 공통 세션에서만 분기할 수 있습니다.')
-    sid = pairs.new_session_id(server)
+    sid = pairs.new_session_id(server,storage_target)
     session = copy.deepcopy(common)
     session.pop('retry_manual', None)
     session['session_id'] = sid

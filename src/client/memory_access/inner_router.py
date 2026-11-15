@@ -6,6 +6,7 @@ from client.Q1.runtime import split_profile, parse_json
 from client.Q3.profile_context import background_candidates, routing_schema, resolve_selection
 from client.Q3.tool_loop import run_turn
 from .memory import encode
+from runtime import retry_feedback
 
 PROMPT = Path(__file__).with_name('inner_router.md')
 
@@ -22,6 +23,7 @@ def main_source(ctx, visible):
             'public_dialogue': ctx['public'], 'private_turns': visible}
 
 
+@retry_feedback.stage('trait_router')
 def route(config, body, ctx, build, upstream, frames, inspect, emit, cancelled, check_size):
     basic, traits, backgrounds = inputs(ctx)
     user = {'basic_profile': basic, 'traits': traits, 'backgrounds': backgrounds,
@@ -31,6 +33,7 @@ def route(config, body, ctx, build, upstream, frames, inspect, emit, cancelled, 
         'generation': copy.deepcopy(body.get('generation', config.get('generation', {}))),
         '_reasoning_budget_role': 'subagent'}, [], False)
     request['structured_outputs'] = {'json': routing_schema(traits, backgrounds)}
+    retry_feedback.inject(request,'trait_router',user)
     check_size(request)
     result = {}
 

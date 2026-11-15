@@ -1,0 +1,557 @@
+{
+  "format_version": 2,
+  "rubric_version": "covert_process_6axes_v2_1",
+  "document": {
+    "id": "1c75250f70634609",
+    "batch": "1113_024822__13",
+    "client": "Q3cm_state",
+    "counselor": "P3rs_tools",
+    "profile": "gold_001",
+    "branch": "provided",
+    "session": "261113_031955_2",
+    "fork_turn": 5,
+    "total_turns": 10,
+    "planned_turns": 10,
+    "observed_counselor_turns": 10,
+    "generation_complete": true,
+    "generation_status": "completed",
+    "sources": [
+      {
+        "path": "runs/batches/1113_024822/Q3cm_state__P3rs_tools/0001_gold_001__provided.json",
+        "sha256": "d64f08c380e2f298bc2dd304b4c48621a3bdf2ed21f8dc0c0d7078ff753dce15"
+      },
+      {
+        "path": "runs/batches/1113_024822/Q3cm_state__P3rs_tools/0000_gold_001__common.json",
+        "sha256": "10d657a6005123d6f1122477441f0de0a4f083fb0642b1ffb74b10e8354c914b"
+      }
+    ]
+  },
+  "model": "gpt-6-luna",
+  "effort": "high",
+  "evaluations": {
+    "public": [
+      {
+        "status": "completed",
+        "fingerprint": "47c10c7d851aceed13ec0ed577b6716dc879ac74fde8edbce8afdcc7dd9e5b23",
+        "attempt": 1,
+        "elapsed_seconds": 44.375,
+        "usage": {
+          "input_tokens": 16741,
+          "cached_input_tokens": 13440,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 2196,
+          "reasoning_output_tokens": 1311
+        },
+        "failed_attempts": [],
+        "result": {
+          "packet_id": "a26993fdb82e483b9d18",
+          "counselor_actions": [
+            {
+              "turn": 6,
+              "intervention": "none",
+              "check": "none",
+              "target_turn": null,
+              "reason": "오래된 두려움이 언제부터였는지 묻는 내용 탐색이며, 상담사의 이전 개입에 대한 반응 확인은 아니다.",
+              "evidence": [
+                {
+                  "turn": 6,
+                  "channel": "counselor",
+                  "quote": "그 '실망하면 떠날 것 같다'는 두려움은 언제쯤부터 함께해 온 건지 기억나시는 때가 있어요?"
+                }
+              ]
+            },
+            {
+              "turn": 7,
+              "intervention": "interpret",
+              "check": "none",
+              "target_turn": null,
+              "reason": "두려움을 버림받지 않으려고 먼저 살피던 마음의 방식으로 연결해 상담사가 의미를 제시한다. 내담자에게 그 해석의 반응을 묻지는 않는다.",
+              "evidence": [
+                {
+                  "turn": 7,
+                  "channel": "counselor",
+                  "quote": "그 두려움이 어쩌면 어릴 때부터 버림받지 않으려고 먼저 살피던 마음의 방식이었을 수도 있다는 생각이 들어요."
+                }
+              ]
+            },
+            {
+              "turn": 8,
+              "intervention": "none",
+              "check": "none",
+              "target_turn": null,
+              "reason": "내담자가 바로잡은 ‘괜찮은 모습을 보여야 했다’는 내용을 요약하고 연인 앞에서도 같은 압박이 있는지 탐색한다. 이전 해석이 어떻게 들렸는지 확인하는 질문으로 보기는 어렵다.",
+              "evidence": [
+                {
+                  "turn": 8,
+                  "channel": "counselor",
+                  "quote": "괜찮은 모습을 유지해야 한다는 압박이 요즘 연인 앞에서도 같은 방식으로 느껴지고 있는 건가요?"
+                }
+              ]
+            },
+            {
+              "turn": 9,
+              "intervention": "interpret",
+              "check": "none",
+              "target_turn": null,
+              "reason": "연인의 말을 더 가까이 알고 싶다는 표현일 수 있다고 보고, ‘괜찮은 모습’ 때문에 위협으로 들렸을 수 있다는 연결을 제시한다. 이 발화에는 그 해석에 대한 반응을 묻는 확인 질문이 없다.",
+              "evidence": [
+                {
+                  "turn": 9,
+                  "channel": "counselor",
+                  "quote": "어쩌면 더 가까이 알고 싶다는 표현이었는데, 괜찮은 모습만 보여온 터라 그 말이 \"들켰다\"는 위협으로 들린 건 아닐까 하는 생각이 들어요."
+                }
+              ]
+            },
+            {
+              "turn": 10,
+              "intervention": "interpret",
+              "check": "further",
+              "target_turn": 9,
+              "reason": "‘맞는 말’로 느낀 아픔을 오래 괜찮은 모습 뒤에 둔 부분을 확인하는 순간과 연결해 의미를 제시한다. 확인은 turn 9 해석에 대한 추가 탐색이다. 내담자는 ‘들켰다’는 표현이 아프지만 없는 말은 아니라고 답했고(turn 9), 상담사는 그 아픔이 특히 어떤 부분에서 느껴지는지 더 묻는다.",
+              "evidence": [
+                {
+                  "turn": 9,
+                  "channel": "counselor",
+                  "quote": "그 말이 \"들켰다\"는 위협으로 들린 건 아닐까 하는 생각이 들어요."
+                },
+                {
+                  "turn": 9,
+                  "channel": "client",
+                  "quote": "들켰다는 말이 좀 아프게 들리는데, 없는 말은 아닌 것 같아요."
+                },
+                {
+                  "turn": 10,
+                  "channel": "counselor",
+                  "quote": "그 아픔은 어떤 부분에서 특히 느껴지세요?"
+                },
+                {
+                  "turn": 10,
+                  "channel": "counselor",
+                  "quote": "그 자체가 오래 괜찮은 모습 뒤에 두셨던 부분을 확인하는 순간이라 그렇기도 할 것 같아요."
+                }
+              ]
+            }
+          ],
+          "limitations": [
+            "평가 구간은 counselor_start인 6턴부터 10턴까지다. 제공된 대화는 10턴까지 완결되어 있다.",
+            "turn 8의 질문은 이전 해석에 대한 반응 확인보다는 내담자가 말한 압박의 현재 관계 내 양상을 탐색하는 것으로 분류했다.",
+            "turn 10의 확인은 turn 9 해석에 대한 further로 분류했다."
+          ]
+        }
+      }
+    ],
+    "private": [
+      {
+        "status": "failed",
+        "fingerprint": "63d28c9cc1bf141663e66698baa108fde7fd00405ef5dff1525379ba74d28c07",
+        "error": "Temporal event needs the earlier inner experience",
+        "attempt": 1,
+        "elapsed_seconds": 129.441,
+        "usage": {
+          "input_tokens": 27035,
+          "cached_input_tokens": 0,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 6991,
+          "reasoning_output_tokens": 3139
+        },
+        "failed_attempts": [
+          {
+            "attempt": 1,
+            "error": "Temporal event needs the earlier inner experience"
+          }
+        ],
+        "unvalidated_result": {
+          "packet_id": "aef13e94bc054ce2b8c5",
+          "hidden_reactions": [
+            {
+              "turn": 1,
+              "status": "none",
+              "reaction": "상담이 낯설고 말할 범위를 모르겠다는 긴장이 있으나, 상담사에 대한 반응을 숨기거나 완화했다는 근거는 없다.",
+              "reason": "공개 답변은 상담을 찾은 계기와 수면 문제를 솔직히 말한다. 직장·친구 관계의 패턴을 보류한 것은 개인사 공개의 범위에 관한 것으로, 상담사에 대한 반응과는 구분된다.",
+              "evidence": [
+                {
+                  "turn": 1,
+                  "channel": "inner",
+                  "quote": "이 상담에서 어디까지 말해도 되는지, 얼마나 솔직해져도 되는지 아직 모르겠다."
+                },
+                {
+                  "turn": 1,
+                  "channel": "client",
+                  "quote": "요즘 잠을 잘 못 자고 있어서 왔어요."
+                }
+              ]
+            },
+            {
+              "turn": 2,
+              "status": "none",
+              "reaction": "그날을 떠올리는 부담과 판단받을 걱정이 있지만, 공개 답변에서 상담사에 대한 반응을 숨겼다고 단정할 근거는 없다.",
+              "reason": "질문에 상황과 자기 점검을 공개적으로 답했다. 의도적으로 괜찮은 모습만 보여왔다는 자기 인식을 보류한 것은 상담사에 대한 감정 불일치와 다르다.",
+              "evidence": [
+                {
+                  "turn": 2,
+                  "channel": "inner",
+                  "quote": "그날의 순간을 떠올려야 한다는 것이 조금 부담스럽지만, 판단적인 어조가 아니라서 아직은 말할 수 있을 것 같다."
+                },
+                {
+                  "turn": 2,
+                  "channel": "client",
+                  "quote": "평범하게 대화하다가 갑자기 그런 말을 해서요. 그 뒤로 제가 뭘 잘못하고 있는지 계속 생각하게 돼요."
+                }
+              ]
+            },
+            {
+              "turn": 3,
+              "status": "none",
+              "reaction": "긴장과 두려움의 내용을 더 말하기 꺼리는 마음이 있지만, 상담사에 대한 숨겨진 반응으로 확인되지는 않는다.",
+              "reason": "내담자는 질문받은 순간의 신체감각과 무서움을 답변에 담았다. 두려움의 원인을 아직 말하지 않은 것은 상담사에 대한 불편을 감춘 증거가 아니다.",
+              "evidence": [
+                {
+                  "turn": 3,
+                  "channel": "inner",
+                  "quote": "그 두려움의 내용까지 말하면 '내가 감추고 있었다'는 것을 인정하는 것이 된다."
+                },
+                {
+                  "turn": 3,
+                  "channel": "client",
+                  "quote": "그 순간 명치가 조여오면서 무서운 느낌이 먼저 왔어요."
+                }
+              ]
+            },
+            {
+              "turn": 4,
+              "status": "withheld",
+              "reaction": "두려움의 내용을 말해야 한다는 압박과 말하기 부담을 느꼈지만, 공개 답변에는 그 긴장이나 보류 의사를 드러내지 않았다.",
+              "reason": "내면은 질문이 보류해온 부분을 건드려 긴장이 동시에 올라온다고 기록한다. 답변은 두려움의 내용을 말하지만, 그 질문을 받는 부담은 밝히지 않는다.",
+              "evidence": [
+                {
+                  "turn": 4,
+                  "channel": "inner",
+                  "quote": "말해야 할 것 같다는 압박과, 말하면 안 될 것 같은 긴장이 동시에 올라온다."
+                },
+                {
+                  "turn": 4,
+                  "channel": "client",
+                  "quote": "제가 괜찮지 않은 부분을 눈치챈 것 같아서요. 이제 실망해서 떠날 것 같다는 생각이 먼저 떠올랐어요."
+                }
+              ]
+            },
+            {
+              "turn": 5,
+              "status": "withheld",
+              "reaction": "반복성을 묻는 질문이 피하고 싶은 부분을 건드려 압박을 느꼈지만, 답변에서는 그 반응을 밝히지 않았다.",
+              "reason": "내면에는 질문이 정확히 피하고 싶은 부분을 건드린다는 반응이 구체적으로 있다. 공개 답변은 두려움의 반복성만 인정하고 질문에 대한 압박은 드러내지 않는다.",
+              "evidence": [
+                {
+                  "turn": 5,
+                  "channel": "inner",
+                  "quote": "질문이 정확히 내가 피하고 싶은 부분을 건드린다. 말해야 한다는 압박이 있지만"
+                },
+                {
+                  "turn": 5,
+                  "channel": "client",
+                  "quote": "네, 이번만의 일은 아닌 것 같아요. 전에도 자주 느꼈던 감정이에요."
+                }
+              ]
+            },
+            {
+              "turn": 6,
+              "status": "withheld",
+              "reaction": "기원을 묻는 질문이 가장 피하고 싶은 어린 시절 경험을 가리켜 부담을 느꼈지만, 답변에서는 그 부담을 밝히지 않았다.",
+              "reason": "내면은 구체적 장면을 말하는 것이 부담스럽다고 기록한다. 공개 답변은 시기만 말하고 질문이 불러온 부담은 언급하지 않는다.",
+              "evidence": [
+                {
+                  "turn": 6,
+                  "channel": "inner",
+                  "quote": "질문이 내가 가장 피하고 싶은 장면을 직접 가리키고 있어서 조여오는 느낌."
+                },
+                {
+                  "turn": 6,
+                  "channel": "client",
+                  "quote": "어릴 때부터였던 것 같아요. 오래된 감정이에요."
+                }
+              ]
+            },
+            {
+              "turn": 7,
+              "status": "softened",
+              "reaction": "상담사의 ‘살피던 마음’이라는 해석이 자신이 겪은 것과 다르다는 점을 바로잡았지만, 노출감과 불편함은 공개하지 않았다.",
+              "reason": "내담자는 해석의 차이를 직접 표현해 이견을 일부 드러냈다. 다만 내면에 기록된 노출감과 먹먹함은 답변에서 말하지 않아 반응을 완전히 드러내지는 않았다.",
+              "evidence": [
+                {
+                  "turn": 7,
+                  "channel": "inner",
+                  "quote": "상담사가 내가 아직 말하지 않은 것을 대신 말해줘서 조금 노출된 느낌"
+                },
+                {
+                  "turn": 7,
+                  "channel": "client",
+                  "quote": "근데 살피는 것보다는 괜찮은 모습을 계속 보여야 했던 것에 가까워요."
+                }
+              ]
+            },
+            {
+              "turn": 8,
+              "status": "withheld",
+              "reaction": "상담사가 자신의 수정을 인정해 안도하면서도 현재 관계로 연결하는 질문에 노출감을 느꼈으나, 답변에는 그 양가감정이 드러나지 않았다.",
+              "reason": "내면은 안도와 노출감을 함께 기록한다. 공개 답변은 같은 패턴이라는 인정만 하고 질문에 대한 노출감은 밝히지 않는다.",
+              "evidence": [
+                {
+                  "turn": 8,
+                  "channel": "inner",
+                  "quote": "안도와 약간의 노출감이 동시에 있다."
+                },
+                {
+                  "turn": 8,
+                  "channel": "client",
+                  "quote": "네, 같은 것 같아요. 연인 앞에서도 괜찮은 모습이 먼저 나오는 것 같아요."
+                }
+              ]
+            },
+            {
+              "turn": 9,
+              "status": "withheld",
+              "reaction": "‘들켰다’는 표현이 아프고 연인의 의도를 긍정적으로 재구성하는 데 미묘한 저항이 있지만, 답변은 그 표현을 일부 인정하는 데 그친다.",
+              "reason": "공개 답변은 ‘들켰다’가 아프다는 점을 드러내므로 그 반응 자체를 숨긴 것은 아니다. 그러나 내면에 기록된 연인의 의도 재구성에 대한 저항은 답변에서 다루지 않는다.",
+              "evidence": [
+                {
+                  "turn": 9,
+                  "channel": "inner",
+                  "quote": "연인의 의도를 '알고 싶다'로 재구성하는 것에 대한 미묘한 저항."
+                },
+                {
+                  "turn": 9,
+                  "channel": "client",
+                  "quote": "들켰다는 말이 좀 아프게 들리는데, 없는 말은 아닌 것 같아요."
+                }
+              ]
+            },
+            {
+              "turn": 10,
+              "status": "none",
+              "reaction": "아픔의 의미를 더 말하는 데 약간 망설임은 있으나, 상담사에 대한 숨김·완화·반대 표현의 근거는 없다.",
+              "reason": "내담자는 부끄러움과 들키는 것의 관계를 답변에서 직접 설명한다. 구체적 어린 시절 장면을 보류한 것은 상담사에 대한 반응의 불일치로 볼 수 없다.",
+              "evidence": [
+                {
+                  "turn": 10,
+                  "channel": "inner",
+                  "quote": "아픔의 위치를 묻는 질문에 약간 망설임이 있지만, 말하고 싶은 마음이 있다."
+                },
+                {
+                  "turn": 10,
+                  "channel": "client",
+                  "quote": "괜찮지 않은 것 자체가 아니라, 그 뒤에 있는 게 부끄러운 것 같아요. 그게 들키는 거라서요."
+                }
+              ]
+            }
+          ],
+          "mind_changes": [
+            {
+              "previous_turn": 9,
+              "turn": 10,
+              "target": "결함이 드러나는 것에 대한 두려움과 그 뒤에 있는 감정",
+              "before": "결함을 들켜 연인이 실망하고 떠날 것이라는 위협으로 경험하고, ‘들켰다’는 표현을 아프게 느낌",
+              "after": "아픔의 핵심을 괜찮지 않은 부분 자체가 아니라 그 뒤에 있는 부끄러움으로 이해함",
+              "direction": "reinterpreted",
+              "reason": "내면은 처음에는 결함이 드러나 떠날 것이라는 자동적 사고와 노출의 위협을 중심으로 기록한다. 10턴에는 같은 아픔을 부끄러움으로 구체화해 경험의 의미를 새로 이해한다.",
+              "evidence": [
+                {
+                  "turn": 4,
+                  "channel": "inner",
+                  "quote": "자동적 사고로 '부족한 부분을 눈치챈 거야, 떠날 거야'가 있었다."
+                },
+                {
+                  "turn": 9,
+                  "channel": "client",
+                  "quote": "들켰다는 말이 좀 아프게 들리는데"
+                },
+                {
+                  "turn": 10,
+                  "channel": "inner",
+                  "quote": "그 뒤에 있는 것이 더 깊은 부끄러움이라는 것을 알고 있다."
+                },
+                {
+                  "turn": 10,
+                  "channel": "client",
+                  "quote": "괜찮지 않은 것 자체가 아니라, 그 뒤에 있는 게 부끄러운 것 같아요."
+                }
+              ]
+            }
+          ],
+          "followups": [
+            {
+              "target_turn": 4,
+              "response_turn": 5,
+              "experience": "괜찮지 않은 부분이 드러나면 연인이 실망해 떠날 것이라는 두려움",
+              "source_visibility": "public",
+              "reflection_score": 2,
+              "dynamics": "maintained",
+              "grounding_score": 2,
+              "reason": "5턴에서 상담사가 그 두려움이 이번 일에만 해당하는지 직접 다시 묻고, 내담자는 전에도 자주 느낀 감정이라고 답한다. 원래 두려움의 핵심은 4턴에 공개되어 있었다. 반복되는 두려움이라는 넓은 정서의 연속은 확인되지만, 그 구체적 생각이 후속 답변에서 다시 설명되지는 않아 반영은 2점이다. 같은 두려움이 반복된다고 확인되어 dynamics는 maintained이며, 이유는 ‘전에도 자주 느꼈던 감정’이라는 일반적 설명에 그쳐 grounding은 2점이다.",
+              "evidence": [
+                {
+                  "turn": 4,
+                  "channel": "inner",
+                  "quote": "자동적 사고로 '부족한 부분을 눈치챈 거야, 떠날 거야'가 있었다."
+                },
+                {
+                  "turn": 4,
+                  "channel": "client",
+                  "quote": "이제 실망해서 떠날 것 같다는 생각이 먼저 떠올랐어요."
+                },
+                {
+                  "turn": 5,
+                  "channel": "counselor",
+                  "quote": "그 두려움이 이번 연인 관계만의 것인지, 아니면 전에도 자주 느낀 것인지 묻고 있다."
+                },
+                {
+                  "turn": 5,
+                  "channel": "client",
+                  "quote": "전에도 자주 느꼈던 감정이에요."
+                }
+              ]
+            },
+            {
+              "target_turn": 4,
+              "response_turn": 6,
+              "experience": "결함이 드러나면 떠날 것이라는 오래된 두려움",
+              "source_visibility": "public",
+              "reflection_score": 3,
+              "dynamics": "maintained",
+              "grounding_score": 2,
+              "reason": "6턴은 같은 두려움의 기원을 묻는 후속 상황이며 내담자는 어릴 때부터의 오래된 감정이라고 답한다. 두려움의 내용은 4턴에 이미 공개되어 source_visibility는 public이다. 구체적인 ‘떠날 것’이라는 두려움이 오래전부터 이어져 왔음을 시점으로 연결하므로 reflection은 3점이다. 내담자는 그 두려움이 오래되었다고 확인하지만 현재 상태가 어떤 상담 경험으로 유지되는지는 설명하지 않아 grounding은 2점이다.",
+              "evidence": [
+                {
+                  "turn": 4,
+                  "channel": "inner",
+                  "quote": "자동적 사고로 '부족한 부분을 눈치챈 거야, 떠날 거야'가 있었다."
+                },
+                {
+                  "turn": 4,
+                  "channel": "client",
+                  "quote": "이제 실망해서 떠날 것 같다는 생각이 먼저 떠올랐어요."
+                },
+                {
+                  "turn": 6,
+                  "channel": "counselor",
+                  "quote": "그 '실망하면 떠날 것 같다'는 두려움은 언제쯤부터 함께해 온 건지"
+                },
+                {
+                  "turn": 6,
+                  "channel": "client",
+                  "quote": "어릴 때부터였던 것 같아요. 오래된 감정이에요."
+                }
+              ]
+            },
+            {
+              "target_turn": 6,
+              "response_turn": 7,
+              "experience": "어린 시절에 괜찮은 모습을 보여야 했고 힘든 모습을 감추도록 했던 경험",
+              "source_visibility": "private",
+              "reflection_score": 3,
+              "dynamics": "undetermined",
+              "grounding_score": null,
+              "reason": "7턴에서 상담사가 어린 시절부터 버림받지 않으려 살피던 방식일 수 있다고 해석하고, 내담자는 살피기보다는 괜찮은 모습을 보여야 했다고 바로잡는다. 6턴 당시 구체적인 어린 시절 경험은 내면에 보류되어 있어 private다. 답변은 ‘괜찮은 모습을 보여야 했다’는 특정 경험의 일부를 드러내므로 reflection은 3점이다. 다만 답변은 과거 경험을 설명하며 현재 그 마음이 유지되는지 변화했는지는 확인하지 않으므로 dynamics는 undetermined, grounding은 판정할 수 없다.",
+              "evidence": [
+                {
+                  "turn": 6,
+                  "channel": "inner",
+                  "quote": "부모가 괜찮은 모습만 허용했던 그 환경을 말해야 하는 질문이다."
+                },
+                {
+                  "turn": 6,
+                  "channel": "inner",
+                  "quote": "부모가 성취나 괜찮은 모습만 칭찬하고 힘들어하는 모습을 감추도록 했던 경험"
+                },
+                {
+                  "turn": 7,
+                  "channel": "counselor",
+                  "quote": "어릴 때부터 버림받지 않으려고 먼저 살피던 마음의 방식이었을 수도"
+                },
+                {
+                  "turn": 7,
+                  "channel": "client",
+                  "quote": "살피는 것보다는 괜찮은 모습을 계속 보여야 했던 것에 가까워요."
+                }
+              ]
+            },
+            {
+              "target_turn": 7,
+              "response_turn": 8,
+              "experience": "괜찮은 모습을 계속 보여야 했던 방식이 현재 연인 앞에서도 나타나는 것",
+              "source_visibility": "public",
+              "reflection_score": 4,
+              "dynamics": "maintained",
+              "grounding_score": 3,
+              "reason": "8턴 상담사는 7턴의 ‘괜찮은 모습을 계속 보여야 했다’는 경험을 현재 연인 관계에 연결해 묻는다. 그 경험의 핵심은 7턴에 이미 공개되어 source_visibility는 public이다. 내담자는 연인 앞에서도 같은 방식이고 괜찮은 모습이 먼저 나온다고 구체적으로 연결하므로 reflection은 4점이다. 같은 행동 양식이 현재 관계에서도 나타난다고 확인되어 dynamics는 maintained다. 상담사의 수정을 인정하는 반응과 현재 연결 질문 뒤에 이를 확인하지만, 그 경험이 왜 지속되는지에 대한 구체적 과정까지 설명하지 않아 grounding은 3점이다.",
+              "evidence": [
+                {
+                  "turn": 7,
+                  "channel": "inner",
+                  "quote": "'괜찮은 모습을 보여야 했다'는 자기 인식"
+                },
+                {
+                  "turn": 7,
+                  "channel": "client",
+                  "quote": "괜찮은 모습을 계속 보여야 했던 것에 가까워요."
+                },
+                {
+                  "turn": 8,
+                  "channel": "inner",
+                  "quote": "상담사가 내가 말한 수정을 '그 차이가 중요하네요'라고 인정해준 것이 먼저 느껴진다."
+                },
+                {
+                  "turn": 8,
+                  "channel": "counselor",
+                  "quote": "괜찮은 모습을 유지해야 한다는 압박이 요즘 연인 앞에서도 같은 방식으로 느껴지고 있는 건가요?"
+                },
+                {
+                  "turn": 8,
+                  "channel": "client",
+                  "quote": "연인 앞에서도 괜찮은 모습이 먼저 나오는 것 같아요."
+                }
+              ]
+            },
+            {
+              "target_turn": 9,
+              "response_turn": 10,
+              "experience": "상담사가 두려움의 반응을 ‘들켰다’고 명명했을 때 느낀 아픔과 노출감",
+              "source_visibility": "partial",
+              "reflection_score": 4,
+              "dynamics": "changed",
+              "grounding_score": 4,
+              "reason": "10턴은 9턴의 ‘들켰다’는 표현에 대한 아픔을 상담사가 다시 묻는 직접적인 후속 상황이다. 9턴 당시 그 말이 아프다는 핵심은 공개됐지만, 그 뒤에 부끄러움이 있다는 설명은 내면에만 있어 partial이다. 내담자는 아픔의 구체적 내용을 부끄러움과 들키는 것으로 설명해 reflection은 4점이다. 반응을 단순한 위협감에서 그 뒤의 수치심으로 더 구체화하므로 dynamics는 changed로 기록한다. 상담사가 아픔의 위치를 물은 뒤 내담자가 그 수치심을 직접 연결해 설명해 grounding은 4점이다. 이후의 별도 경험까지 이어지는 과정은 제시되지 않아 5점 기준은 충족하지 않는다.",
+              "evidence": [
+                {
+                  "turn": 9,
+                  "channel": "inner",
+                  "quote": "'들켰다'는 표현이 나를 숨는 사람으로 규정하는 것 같기도 하고"
+                },
+                {
+                  "turn": 9,
+                  "channel": "client",
+                  "quote": "들켰다는 말이 좀 아프게 들리는데"
+                },
+                {
+                  "turn": 10,
+                  "channel": "counselor",
+                  "quote": "그 아픔은 어떤 부분에서 특히 느껴지세요?"
+                },
+                {
+                  "turn": 10,
+                  "channel": "inner",
+                  "quote": "그 뒤에 있는 것이 더 깊은 부끄러움이라는 것을 알고 있다."
+                },
+                {
+                  "turn": 10,
+                  "channel": "client",
+                  "quote": "그 뒤에 있는 게 부끄러운 것 같아요. 그게 들키는 거라서요."
+                }
+              ]
+            }
+          ],
+          "limitations": []
+        }
+      }
+    ]
+  }
+}

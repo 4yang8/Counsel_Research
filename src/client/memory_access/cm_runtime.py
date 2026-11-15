@@ -11,12 +11,14 @@ from pathlib import Path
 from client.Q1.runtime import parse_json
 from client.Q3.tool_loop import run_turn
 from counselor.P1.runtime import write
-from runtime import reasoning_budget
+from runtime import reasoning_budget, retry_feedback
 from runtime.cancellation import Cancelled
 from runtime.experiment_schema import obj, array, enum, TEXT, TURN, validate, wire
 from .runtime import MemoryRuntime, STANCE_STAGE, COMMIT, context, source, load, path, LOCK, tool
 from .memory import chunk, encode
 from .inner_router import route, main_source
+from . import cm_revision as v2
+from . import cm_items
 
 ROOT=Path(__file__).resolve().parent.parent
 STAGES={
@@ -25,6 +27,11 @@ STAGES={
     'cm_full':('temporal','reaction','expression','review','state'),
 }
 STAGES.update({'Q3'+v:stages for v,stages in list(STAGES.items())})
+STAGES['Q3cm_state']=('refresh','state')
+STAGES['Q3cm_strict']=('refresh','reaction','expression','state')
+STAGES['Q3cm_strict_compact']=STAGES['Q3cm_strict']
+for _version in cm_items.VERSIONS:
+    STAGES[_version]=('refresh','item_route','reaction','expression','state','item_update')
 PP=STANCE_STAGE['function']['parameters']['properties']['private_position']['properties']
 REACTION=obj(appraisal=STANCE_STAGE['function']['parameters']['properties']['appraisal'],
              actual_wish=PP['actual_wish'], counselor_stance=PP['counselor_stance'])
@@ -37,6 +44,31 @@ STATE=obj(updates=array(obj(origin_turn=TURN,current_meaning=TEXT,
                             evidence_turns=array(TURN,8),change_reason=TEXT),12))
 REVIEW=obj(decision=enum('keep','revise'),issues=array(obj(problem=TEXT,correction=TEXT),6))
 READ=tool('read_private_turns','과거 턴 번호로 당시 내면을 조회합니다. 최대 두 번, 중복을 제외한 총 3턴까지. 기록이 없으면 빈 목록입니다.',obj(turns=array(TURN,3)))
+
+
+REVISION = 'process_revision: 20261113'
+LINK = obj(origin_turn=TURN, status=enum('maintained','changed','not_relevant','uncertain'),
+           reason=TEXT, influence=TEXT, evidence_turns=array(TURN,8))
+REFRESH = obj(updates=array(obj(origin_turn=TURN,current_meaning=TEXT,
+                               evidence_turns=array(TURN,8),change_reason=TEXT),128))
+
+
+def with_links(schema):
+    result=copy.deepcopy(schema)
+    result['properties']['experience_links']=array(LINK,128)
+    result['required'].append('experience_links')
+    return result
+
+
+def validate_links(links, known, current_turn, exhaustive=False):
+    ids=[x['origin_turn'] for x in links]
+    if len(ids)!=len(set(ids)) or not set(ids)<=set(known):
+        raise ValueError('경험 연결은 실제 제공된 사건 번호만 한 번씩 참조해야 합니다.')
+    if exhaustive and set(ids)!=set(known):
+        raise ValueError('강한 경험 검토에서 제공된 사건을 빠뜨렸습니다.')
+    for link in links:
+        if not link['evidence_turns'] or any(t<1 or t>current_turn for t in link['evidence_turns']):
+            raise ValueError('경험 연결 근거는 현재까지의 공개 턴이어야 합니다.')
 
 
 def bundle(version):
@@ -70,8 +102,11 @@ class CompareRuntime(MemoryRuntime):
     def __init__(self,version):
         super().__init__(version)
         self.kind=version[2:] if version.startswith('Q3cm') else version
+        self.compact=version in ('Q3cm_strict_compact','Q3cm_strict_compact_items')
+        self.itemized=version in cm_items.VERSIONS
+        if self.compact or self.itemized:self.kind='cm_strict'
         if self.kind=='cm_tools':self.TOOLS.append(copy.deepcopy(READ))
-        if self.kind in ('cm_split','cm_full'):
+        if self.kind in ('cm_split','cm_full','cm_strict'):
             self.TOOLS.append(tool('choose_client_expression','이미 형성한 실제 반응을 바꾸지 않고 이번 표현을 결정합니다.',EXPRESSION))
         if self.kind in ('cm_review','cm_full'):
             self.TOOLS.append(tool('draft_client_utterance','검토할 공개 발화 초안을 만듭니다. 아직 공개/저장하지 않습니다.',COMMIT['function']['parameters']))
@@ -86,17 +121,29 @@ class CompareRuntime(MemoryRuntime):
         return spec
 
     def execute(self,config,payload,client,upstream,frames,inspect,emit,cancelled,original,base_build,mode,runtime):
-        started=time.monotonic();body=config['_request_body'];options=body['memory_options']
+        body=config['_request_body']
+        improved=v2.REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict')
+        compact=improved and self.compact
+        itemized=improved and self.itemized
+        revised=REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict')
+        if self.kind=='cm' and not revised:
+            return super().execute(config,payload,client,upstream,frames,inspect,emit,cancelled,original,base_build,mode,runtime)
+        started=time.monotonic();options=body['memory_options']
         ctx=context(config,body,runtime)
+        item_history=cm_items.accessible(ctx['saved'],body['compare_memory_mode']) if itemized else []
+        item_route={'candidates':[]};item_candidates=[]
         builder=reasoning_budget.wrap_builder(base_build,body.get('client_reasoning_budgets'))
-        prompts=body['cm_prompts'];available,prior_events=memory_access(ctx,body)
+        prompts=body.get('cm_prompts',{});available,prior_events=memory_access(ctx,body)
+        refreshed=copy.deepcopy(prior_events);refresh_updates=[]
+        inner_schema=with_links(STANCE_STAGE['function']['parameters']) if revised else STANCE_STAGE['function']['parameters']
         visible=[];requests=[];traces=[];usages={};selection={};retrievals=[]
         def event(section,action,data):emit('version_event',version=self.version,section=section,action=action,data=data)
         def size(req):
             if len(encode(req))>options['input_char_limit']:raise RuntimeError('cm 입력 길이 한도 초과. 자동 절삭하지 않았습니다.')
-        def ask(stage,data,schema,as_tool=None,role='subagent',instruction=None):
+        def ask_once(stage,data,schema,as_tool=None,role='subagent',instruction=None,attempt=0):
             if cancelled():raise Cancelled('cm 단계 시작 전 중단')
             instruction=instruction if instruction is not None else prompts[stage]
+            if improved: instruction += v2.RULES
             definitions=[tool(as_tool,instruction,schema)] if as_tool else []
             req=builder(config,{'system_prompt':instruction,'messages':[{'role':'user','content':encode(data)}],
                 'generation':copy.deepcopy(body.get('generation',config.get('generation',{}))),
@@ -104,8 +151,9 @@ class CompareRuntime(MemoryRuntime):
             if as_tool:
                 req['tool_choice']={'type':'function','function':{'name':as_tool}};req['parallel_tool_calls']=False
             else:req['structured_outputs']={'json':wire(schema)}
-            size(req);requests.append({'stage':stage,'payload':copy.deepcopy(req)})
-            final={};captured={}
+            retry_feedback.inject(req,stage,data)
+            size(req);requests.append({'stage':stage,'payload':copy.deepcopy(req),**({'attempt':attempt} if improved else {})})
+            final={};captured={};observed_usage={}
             class StageTool:
                 opts={'max_calls':1,'max_result_chars':4000000};requires_finalize=True
                 def call(self,name,args):
@@ -115,15 +163,45 @@ class CompareRuntime(MemoryRuntime):
                 def terminal_response(self):return encode(captured) if captured else None
             def stage_event(kind,**values):
                 if kind=='done':final.update(values)
+                if improved and kind=='chunk':
+                    for key,value in (values.get('data',{}).get('usage') or {}).items():
+                        if key in ('prompt_tokens','completion_tokens','total_tokens') and type(value) in (int,float):
+                            observed_usage[key]=observed_usage.get(key,0)+value
                 emit('agent_event',agent_id=stage,agent_name=self.version+' '+stage,agent_kind=stage,
                      parent_agent_id='main',depth=1 if role=='subagent' else 0,event={'type':kind,**values})
+                if improved and kind=='tool_result' and values.get('is_error'):
+                    # Let the stage retry own recovery. The generic tool loop would
+                    # otherwise make an extra, untracked request with tool_choice=none.
+                    result=values.get('result',{})
+                    raise ValueError('; '.join(c.get('text','') for c in result.get('content',[])) or 'cm 도구 응답 오류')
             stage_event('request',payload=copy.deepcopy(req),iteration=1)
-            run_turn(config,req,StageTool() if as_tool else None,upstream,frames,inspect,stage_event,cancelled,[])
+            try:
+                run_turn(config,req,StageTool() if as_tool else None,upstream,frames,inspect,stage_event,cancelled,[])
+            finally:
+                if improved:
+                    usage_key=stage if attempt==0 else stage+'_repair_'+str(attempt)
+                    usages[usage_key]=final.get('usage') or observed_usage
             if final.get('finish_reason')!='stop':raise ValueError('cm 단계 응답이 완료되지 않았습니다: '+stage)
             parsed=captured if as_tool else parse_json(final['response'])
-            validate(parsed,schema);usages[stage]=final.get('usage',{})
+            validate(parsed,schema)
+            if not improved: usages[stage]=final.get('usage',{})
             traces.append({'stage':stage,'input':copy.deepcopy(data),'output':copy.deepcopy(parsed)})
             return parsed
+
+        def ask(stage,data,schema,as_tool=None,role='subagent',instruction=None,checker=None):
+            working=copy.deepcopy(data)
+            for attempt in range(2 if improved else 1):
+                try:
+                    with retry_feedback.stage(stage):
+                        value=ask_once(stage,working,schema,as_tool,role,instruction,attempt)
+                        if checker: checker(value)
+                    return value
+                except ValueError as exc:
+                    if not improved: raise
+                    traces.append({'stage':stage,'attempt':attempt,'status':'invalid','error':str(exc)})
+                    if attempt: raise
+                    working['validation_feedback']={'error':str(exc),
+                        'instruction':'이 단계만 다시 작성하세요. 허용 번호와 현재 단계 역할을 지키고 길게 반복하지 마세요.'}
 
         event('memory_access','started',{'turn':ctx['turn'],'condition':self.version})
         try:
@@ -141,23 +219,73 @@ class CompareRuntime(MemoryRuntime):
                     visible=[chunk(r) for r in available if r['turn'] in chosen['turns']]
                     selection={'selected_turns':chosen['turns'],'source_count':len(available)}
                 data=main_source(ctx,visible)
-                if self.kind in ('cm_state','cm_full'):data['event_state']=copy.deepcopy(prior_events)
+                if self.kind in ('cm_state','cm_full','cm_strict'):data['event_state']=copy.deepcopy(prior_events)
+                if improved:
+                    if 'event_state' in data:data['event_state']=v2.state_view(prior_events)
+                    known_ids=v2.allowed(data)
+                    data.update(allowed_memory_turns=known_ids,current_turn=ctx['turn'])
+                    inner_schema=v2.cognitive_schema(STANCE_STAGE['function']['parameters'],known_ids,ctx['turn'])
+                if revised and self.kind in ('cm_state','cm_strict'):
+                    if improved:
+                        refresh_data={k:v for k,v in data.items() if k!='event_state'}
+                        refresh_data['previous_events']=v2.state_view(prior_events)
+                        refresh=ask('refresh',refresh_data,v2.state_schema(prior_events,ctx['turn']),
+                                    checker=lambda x:v2.check_state(x,prior_events,ctx['turn']))
+                    else:
+                        refresh=ask('refresh',{**data,'previous_events':prior_events,'current_turn':ctx['turn']},REFRESH)
+                    refresh_updates=refresh['updates']
+                    known={r['turn']:r for r in available if r['turn'] in {x['turn'] for x in visible}|{e['origin_turn'] for e in prior_events}}
+                    refreshed=retry_feedback.checked('refresh',merge_state,prior_events,refresh_updates,known,ctx['turn'])
+                    data['event_state']=v2.state_view(refreshed) if improved else copy.deepcopy(refreshed)
+                if itemized:
+                    eligible=[x for x in item_history if x['status']!='disclosed']
+                    if eligible:
+                        item_route=ask('item_route',{**data,'private_items':eligible},cm_items.route_schema(eligible),
+                                       checker=lambda x:cm_items.check_route(x,eligible))
+                    item_candidates=cm_items.candidates(eligible,item_route)
+                    data['item_candidates']=item_candidates
+                    known_ids=sorted(set(known_ids)|{x['origin_turn'] for x in item_candidates})
+                    data['allowed_memory_turns']=known_ids
                 if self.kind in ('cm_temporal','cm_full'):
                     temporal=ask('temporal',data,TEMPORAL)
                     if any(x['turn'] not in [r['turn'] for r in visible] for x in temporal['experiences']):
                         raise ValueError('제공되지 않은 과거 내면을 시간 구분 단계에서 확정했습니다.')
                     data['temporal_grounding']=temporal
-                if self.kind in ('cm_split','cm_full'):
-                    reaction=ask('reaction',data,REACTION)
-                    expressed=ask('expression',{**data,'current_reaction':reaction},EXPRESSION,'choose_client_expression','main')
+                if self.kind in ('cm_split','cm_full','cm_strict'):
+                    reaction_schema=(v2.cognitive_schema(REACTION,known_ids,ctx['turn'],self.kind=='cm_strict') if improved
+                                     else with_links(REACTION) if revised else REACTION)
+                    reaction=ask('reaction',data,reaction_schema,
+                                 checker=(lambda x:v2.check_links(x,known_ids,ctx['turn'],self.kind=='cm_strict')) if improved else None)
+                    expression_schema=copy.deepcopy(EXPRESSION)
+                    if revised:
+                        expression_schema['properties']['expression_basis']=TEXT
+                        expression_schema['required'].append('expression_basis')
+                    if improved: expression_schema=v2.expression_schema(EXPRESSION, separate_basis=not compact)
+                    if itemized:expression_schema=cm_items.expression_schema(expression_schema,item_candidates)
+                    expressed=ask('expression',{**data,'current_reaction':reaction},expression_schema,'choose_client_expression','main',
+                                  checker=(lambda x:cm_items.check_decisions(x,item_candidates)) if itemized else None)
                     staged={'appraisal':reaction['appraisal'],'turn_goal':expressed['turn_goal'],'response_plan':expressed['response_plan'],
                             'private_position':{**expressed['private_position'],'actual_wish':reaction['actual_wish'],'counselor_stance':reaction['counselor_stance']}}
+                    if revised:
+                        staged['experience_links']=reaction['experience_links']
+                        if not compact:
+                            staged['response_plan']['reason'] += '\n표현 선택 근거: '+expressed['expression_basis']
+                    if improved and self.kind=='cm_strict':staged['experience_review']=reaction['experience_review']
+                    if itemized:staged['item_decisions']=expressed['item_decisions']
                 else:
-                    staged=ask('inner',data,STANCE_STAGE['function']['parameters'],'stage_client_update','main',body['system_prompt'])
-                validate(staged,STANCE_STAGE['function']['parameters'])
+                    staged=ask('inner',data,inner_schema,'stage_client_update','main',body['system_prompt'],
+                               checker=(lambda x:v2.check_links(x,known_ids,ctx['turn'])) if improved else None)
+                if improved:
+                    v2.restore_compatibility(staged)
+                else: validate(staged,inner_schema)
+                if revised and not improved:
+                    known={r['turn'] for r in visible}|{e['origin_turn'] for e in data.get('event_state',[])}
+                    validate_links(staged['experience_links'],known,ctx['turn'],self.kind=='cm_strict')
                 event('appraisal','staged',staged)
                 draft_tool='draft_client_utterance' if self.kind in ('cm_review','cm_full') else 'commit_client_utterance'
-                speech=ask('draft' if draft_tool.startswith('draft') else 'utterance',{**data,'current_inner':staged},COMMIT['function']['parameters'],draft_tool,'main',body['system_prompt'])['utterance'].strip()
+                speech_input={**data,'current_inner':staged}
+                if improved:speech_input['expression_focus']=v2.expression_focus(staged)
+                speech=ask('draft' if draft_tool.startswith('draft') else 'utterance',speech_input,COMMIT['function']['parameters'],draft_tool,'main',body['system_prompt'])['utterance'].strip()
                 if self.kind in ('cm_review','cm_full'):
                     review=ask('review',{**data,'current_inner':staged,'draft':speech},REVIEW)
                     if review['decision']=='revise':
@@ -167,23 +295,51 @@ class CompareRuntime(MemoryRuntime):
                     'counselor_utterance':ctx['public'][-1]['content'],'condition':self.version,'memory_mode':body['compare_memory_mode'],
                     'memory_input':copy.deepcopy(visible),'selection':selection,'retrievals':retrievals,'selected_traits':copy.deepcopy(ctx['selected_traits'])}
             events=copy.deepcopy(ctx['saved'].get('event_state',[]))
-            if self.kind in ('cm_state','cm_full'):
+            if self.kind in ('cm_state','cm_full','cm_strict'):
                 # Withheld gets no old record or derived-state contents, even at the updater.
-                update_source={**main_source(ctx,visible),'previous_events':copy.deepcopy(prior_events),
+                if revised:
+                    pre_known={r['turn']:r for r in available}
+                    events=merge_state(events,refresh_updates,pre_known,ctx['turn'])
+                update_source={**main_source(ctx,visible),'previous_events':copy.deepcopy(refreshed if revised else prior_events),
                                'current_turn':ctx['turn'],'current_inner':staged,'current_utterance':speech}
-                updates=ask('state',update_source,STATE)
+                if improved:
+                    update_source['previous_events']=v2.state_view(refreshed)
+                    update_source['allowed_memory_turns']=known_ids
+                    updates=ask('state',update_source,v2.state_schema(refreshed,ctx['turn'],after=True),
+                                checker=lambda x:v2.check_state(x,refreshed,ctx['turn'],after=True))
+                else:updates=ask('state',update_source,STATE)
                 known={r['turn']:r for r in visible}
                 known.update({r['turn']:r for r in available if r['turn'] in {e['origin_turn'] for e in prior_events}})
                 known[ctx['turn']]=record
-                events=merge_state(events,updates['updates'],known,ctx['turn'])
+                if improved:
+                    events=retry_feedback.checked('state',v2.merge_events,events,updates,known,ctx['turn'],after=True)
+                elif revised:
+                    # Old events' meaning is decided before speech; post-speech updates
+                    # only describe the actual disclosure. New events retain their meaning.
+                    for update in updates['updates']:
+                        if update['origin_turn']<ctx['turn']:
+                            update.pop('current_meaning',None)
+                            update['disclosure_reason']=update.pop('change_reason')
+                if not improved:events=retry_feedback.checked('state',merge_state,events,updates['updates'],known,ctx['turn'])
+            if itemized:
+                item_result=ask('item_update',{
+                    **main_source(ctx,visible),'current_turn':ctx['turn'],'allowed_memory_turns':known_ids,
+                    'current_inner':staged,'current_utterance':speech,
+                    'private_items':item_history,'item_candidates':item_candidates,
+                },cm_items.update_schema(item_history,item_candidates),
+                    checker=lambda x:cm_items.check_update(x,item_history,item_candidates,staged))
+                private_items=retry_feedback.checked('item_update',cm_items.apply,ctx['saved'].get('private_items',[]),
+                                             staged['item_decisions'],item_result,ctx['turn'])
+                record.update(item_input=copy.deepcopy(item_history),item_route=item_route,item_observation=item_result)
             total={};main_usage={};sub_usage={}
             main_stages={'expression','inner','draft','utterance','revision','main'}
             for stage,usage in usages.items():
-                target=main_usage if stage in main_stages else sub_usage
+                target=main_usage if stage.split('_repair_')[0] in main_stages else sub_usage
                 for k,v in usage.items():
                     if type(v) in (int,float):total[k]=total.get(k,0)+v;target[k]=target.get(k,0)+v
             record.update(model_requests=requests,agent_usage=usages,
-                          state_input=copy.deepcopy(prior_events) if self.kind in ('cm_state','cm_full') else [],
+                          state_input=(v2.state_view(refreshed) if improved else copy.deepcopy(refreshed if revised else prior_events)) if self.kind in ('cm_state','cm_full','cm_strict') else [],
+                          process_revision=v2.LABEL if improved else '20261113' if revised else 'legacy',
                           pipeline={'version':self.version,'stages':traces,'llm_calls':len(requests)},
                           metrics={'latency_ms':round((time.monotonic()-started)*1000,2),'llm_usage':total,
                                    'injected_turns':[r['turn'] for r in visible],'search_calls':len(retrievals)})
@@ -191,6 +347,7 @@ class CompareRuntime(MemoryRuntime):
                    'public_dialogue':ctx['public']+[{'role':'client','content':speech}], 'options':options,
                    'router_prompt':body['memory_router_prompt'],'selector_prompt':body['memory_selector_prompt'],
                    'cm_prompts':prompts,'event_state':events}
+            if itemized:saved['private_items']=private_items
             with LOCK:
                 sid=config['_turn_info']['session_id']
                 if load(config,self.version,sid)!=ctx['saved']:raise ValueError('cm 상태가 다른 실행에 의해 변경됐습니다.')

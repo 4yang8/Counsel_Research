@@ -386,3 +386,8 @@ Counseling Client Lab: http://127.0.0.1:8891
 127.0.0.1 - - [10/Oct/2026 21:37:06] "POST /api/tools HTTP/1.1" 200 -
 127.0.0.1 - - [10/Oct/2026 21:37:06] "GET /api/files/list?path= HTTP/1.1" 200 -
 127.0.0.1 - - [10/Oct/2026 21:37:06] "POST /api/preview HTTP/1.1" 200 -
+Counseling Client Lab: http://127.0.0.1:8891
+127.0.0.1 - - [13/Nov/2026 02:45:46] "GET /api/profile_batch/options HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 02:45:46] "GET /api/batch_matrix/list HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 02:45:46] "GET /api/profile_batch/list HTTP/1.1" 200 -
+127.0.0.1 - - [13/Nov/2026 02:45:46] "GET /api/evaluation/options HTTP/1.1" 200 -

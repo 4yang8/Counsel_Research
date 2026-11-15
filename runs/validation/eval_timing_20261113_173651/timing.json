@@ -1,0 +1,42 @@
+{
+  "benchmark_only": true,
+  "model": "gpt-6-luna",
+  "effort": "high",
+  "retries": 0,
+  "measurements": [
+    {
+      "kind": "public",
+      "status": "completed",
+      "elapsed_seconds": 44.375,
+      "wall_seconds": 45.053,
+      "attempt": 1,
+      "usage": {
+        "input_tokens": 16741,
+        "cached_input_tokens": 13440,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2196,
+        "reasoning_output_tokens": 1311
+      },
+      "error": null,
+      "input_packet_chars": 1861
+    },
+    {
+      "kind": "private",
+      "status": "failed",
+      "elapsed_seconds": 129.441,
+      "wall_seconds": 130.148,
+      "attempt": 1,
+      "usage": {
+        "input_tokens": 27035,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 6991,
+        "reasoning_output_tokens": 3139
+      },
+      "error": "Temporal event needs the earlier inner experience",
+      "input_packet_chars": 19808
+    }
+  ],
+  "selection": "median private packet size among complete 10-turn dialogues",
+  "source_run": "20261113_163306_0a4f26"
+}

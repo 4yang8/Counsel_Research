@@ -17,20 +17,26 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from data import discover, extract, packet, read, write, digest, file_hash
-from schema import SCHEMAS, validate
+from schema import SCHEMAS, validate, RUBRIC_VERSION
+from progress import Progress, read_json_progress
+from result_store import initialize, manifest_at, input_packet, task_state, save_task, prime_inputs
+from output_layout import reserve_run, AXIS_DIR, COMBO_DIR, area_label
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 
 def implementation():
-    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py')]
-    files += sorted((HERE/'prompts').glob('*.md'))
+    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py')]
+    files += sorted((HERE/'prompts').rglob('*.md'))
     return {str(p.relative_to(HERE)):file_hash(p) for p in files}
 
 
 def cli_command(config, sandbox, schema_file, output):
-    return ['codex','exec','--ignore-user-config','--ephemeral','--skip-git-repo-check',
+    local_flags=[]
+    if os.environ.get('COUNSEL_EVAL_LOCAL')=='1':
+        local_flags=['-c','sqlite_home='+json.dumps(os.environ['CODEX_HOME'])]
+    return ['codex','exec',*local_flags,'--ignore-user-config','--ephemeral','--skip-git-repo-check',
             '--sandbox','read-only','--cd',str(sandbox),'--model',config['model'],
             '-c',f'model_reasoning_effort={json.dumps(config["effort"])}',
             '-c','approval_policy="never"','-c','project_doc_max_bytes=0',
@@ -62,11 +68,16 @@ def preflight(config):
             'supported_efforts':None if matched is None else [x['effort'] for x in matched.get('supported_reasoning_levels',[])]}
 
 
-def read_events(path):
+def read_events(path, errors=None):
     usage={};tools=[]
     for line in path.read_text(encoding='utf-8',errors='replace').splitlines():
         try:e=json.loads(line)
         except ValueError:continue
+        if errors is not None and e.get('type') in ('error','turn.failed'):
+            detail=e.get('error') or e.get('message') or e
+            if isinstance(detail,dict):detail=detail.get('message') or json.dumps(detail,ensure_ascii=False)
+            detail=str(detail)
+            if detail not in errors:errors.append(detail)
         if e.get('type')=='turn.completed':
             for k,v in (e.get('usage') or {}).items():
                 if isinstance(v,(int,float)):usage[k]=usage.get(k,0)+v
@@ -80,75 +91,155 @@ def read_events(path):
 
 
 def judge(run,task,config):
-    base=run/'judgments'/task['id'];base.mkdir(parents=True,exist_ok=True)
-    p=read(run/'packets'/f'{task["id"]}.json')
-    prompt=(run/'snapshot/prompts/common.md').read_text(encoding='utf-8')+'\n\n'+(run/f'snapshot/prompts/{task["kind"]}.md').read_text(encoding='utf-8')
+    run=Path(run)
+    manifest=manifest_at(str(run.resolve()))
+    try:
+        p=input_packet(run,task)
+    except ValueError as exc:
+        if not task.get('depends_on'):raise
+        save_task(run,task,{'status':'blocked','error':str(exc)})
+        return 'blocked'
+    if task['kind'] in ('anchors','trajectory') or task['kind'].startswith(('a3_','core_')):
+        if task['kind'].startswith('core_'):
+            from core import automatic_result
+        elif task['kind'].startswith('a3_'):
+            from area3 import automatic_result
+        else:
+            from area2 import automatic_result
+        automatic=automatic_result(p,task['kind'])
+        if automatic is not None:
+            validate(automatic,p,task['kind'])
+            save_task(run,task,{'status':'completed','result':automatic,'automatic':True,'elapsed_seconds':0,'usage':{},
+                               **({'fixed_anchors':p['anchors'],'anchor_selection_task':task['depends_on']} if task['kind'] in ('trajectory','core_trajectory') else {}),
+                               **({'fixed_seeds':p['seeds'],'seed_selection_task':task['depends_on']} if task['kind']=='a3_process' else {})})
+            return 'completed'
+    prompt=manifest['prompts']['common']+'\n\n'+manifest['prompts'][task['kind']]
     prompt+='\n\n평가 입력 JSON:\n'+json.dumps(p,ensure_ascii=False)
-    required=[t['turn'] for t in p['turns'] if task['kind']=='private' or t['turn']>=p['scope']['counselor_start']]
-    field='hidden_reactions' if task['kind']=='private' else 'counselor_actions'
-    prompt+=f'\n\n누락 점검: {field} 배열에 반드시 포함할 turn 목록은 {required}이다. 각 번호를 정확히 한 번씩 포함하라.'
+    if task['kind'] in ('public','private'):
+        required=[t['turn'] for t in p['turns'] if task['kind']=='private' or t['turn']>=p['scope']['counselor_start']]
+        field='hidden_reactions' if task['kind']=='private' else 'counselor_actions'
+        prompt+=f'\n\n누락 점검: {field} 배열에 반드시 포함할 turn 목록은 {required}이다. 각 번호를 정확히 한 번씩 포함하라.'
+    elif task['kind']=='a3_process':
+        prompt+='\n\n고정 추적 ID: '+json.dumps([s['id'] for s in p['seeds']])+'. traces에 모든 ID를 한 번씩 포함하라.'
+    elif task['kind'] in ('trajectory','core_trajectory'):
+        prompt+='\n\n고정 추적 ID: '+json.dumps([a['id'] for a in p['anchors']])+'. 모든 ID에 정확히 하나의 traces 항목을 출력하라.'
     fingerprint=digest({'prompt':prompt,'model':config['model'],'effort':config['effort'],
-                        'schema':SCHEMAS[task['kind']],'implementation':read(run/'manifest.json')['implementation']})
-    prior=read(base/'status.json') if (base/'status.json').exists() else {}
+                        'schema':SCHEMAS[task['kind']],'implementation':manifest['implementation']})
+    prior=task_state(run,task)
     if prior.get('status')=='completed' and prior.get('fingerprint')==fingerprint:
         try:
-            validate(read(base/'result.json'),p,task['kind'])
-            return 'cached'
+            validate(prior['result'],p,task['kind'])
+            return 'cached_partial' if prior.get('validation',{}).get('quality') in ('partial','unusable') else 'cached'
         except Exception:pass
-    start=time.monotonic();error='';total_usage={}
-    # Every attempt is retained. A retry never overwrites a failed raw response.
-    first=len(list(base.glob('attempt_*')))+1
+    start=time.monotonic();error='';total_usage=dict(prior.get('usage') or {})
+    history=list(prior.get('failed_attempts',[]))
+    first=prior.get('attempt',0)+1
+    result=None
     for attempt in range(first,first+config['retries']+1):
-        directory=base/f'attempt_{attempt:03d}';directory.mkdir()
-        full_prompt=prompt+(f'\n\n직전 응답 검증 실패: {error}\n스키마와 인용/턴 규칙을 지켜 새로 평가하라.' if error else '')
-        (directory/'prompt.txt').write_text(full_prompt,encoding='utf-8')
-        write(base/'status.json',{'status':'running','fingerprint':fingerprint,'attempt':attempt})
+        result=None
+        full_prompt=prompt+(f'\n\n직전 응답 검증 실패: {error}\n스키마와 근거/턴 규칙을 지켜 새로 평가하라.' if error else '')
+        save_task(run,task,{'status':'running','fingerprint':fingerprint,'attempt':attempt,
+                           'usage':total_usage,'failed_attempts':history})
         try:
             if len(full_prompt)>config['max_input_chars']:
                 raise ValueError('Input too large; not silently truncating. Increase max_input_chars or add a documented window adapter.')
-            # Outside repository: no batch IDs, keys, source logs or project instructions.
+            # All CLI artifacts are temporary, including stdout/stderr and raw JSON.
+            # No input/version paths are exposed to the judge.
             with tempfile.TemporaryDirectory(prefix='counsel-judge-') as td:
                 td=Path(td)
                 schema_file=td/'schema.json';answer_file=td/'answer.json'
                 write(schema_file,SCHEMAS[task['kind']])
                 command=cli_command(config,td,schema_file,answer_file)
-                write(directory/'command.json',command)
-                with (directory/'events.jsonl').open('w',encoding='utf-8') as out, (directory/'stderr.txt').open('w',encoding='utf-8') as err:
+                with (td/'events.jsonl').open('w',encoding='utf-8') as out, (td/'stderr.txt').open('w',encoding='utf-8') as err:
                     proc=subprocess.run(command,input=full_prompt,text=True,stdout=out,stderr=err,cwd=td,
                                         timeout=config['timeout_seconds'])
-                if answer_file.exists():
-                    shutil.copyfile(answer_file,directory/'raw_answer.json')
-                usage=read_events(directory/'events.jsonl')
+                api_errors=[]
+                usage=read_events(td/'events.jsonl',api_errors)
                 for k,v in usage.items():total_usage[k]=total_usage.get(k,0)+v
                 if proc.returncode:
-                    tail=(directory/'stderr.txt').read_text(encoding='utf-8',errors='replace')[-1600:]
-                    raise RuntimeError(f'codex exit {proc.returncode}: {tail}')
-                result=validate(read(directory/'raw_answer.json'),p,task['kind'])
-                write(base/'result.json',result)
-                write(base/'status.json',{'status':'completed','fingerprint':fingerprint,'attempt':attempt,
-                                         'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage})
-                return 'completed'
+                    tail=(td/'stderr.txt').read_text(encoding='utf-8',errors='replace')[-1600:]
+                    detail='\n'.join(message[:4000] for message in api_errors[-3:])
+                    raise RuntimeError(f'codex exit {proc.returncode}: '+(detail+'\n'+tail if detail else tail))
+                result=read(answer_file)
+                validate(result,p,task['kind'])
+                validation={}
+                if task['kind'] in ('a3_process','a3_counselor','a3_traits'):
+                    from area3_validation import review as review3
+                    _,validation=review3(result,p,task['kind'])
+                if task['kind'] in ('trajectory','core_trajectory'):
+                    if task['kind']=='core_trajectory':
+                        from core_validation import review
+                    else:
+                        from area2_validation import review
+                    _,validation=review(result,p)
+                elif task['kind'] in ('anchors','core_anchors') and result.get('packet_id')!=p['packet_id']:
+                    validation={'quality':'complete','warnings':[{'code':'packet_id_echo_mismatch','returned':result.get('packet_id'),'assigned':p['packet_id']}]}
+            save_task(run,task,{'status':'completed','fingerprint':fingerprint,'attempt':attempt,
+                               'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
+                               'failed_attempts':history,'result':result,'validation':validation,
+                               **({'fixed_anchors':p['anchors'],'anchor_selection_task':task['depends_on']} if task['kind'] in ('trajectory','core_trajectory') else {}),
+                               **({'fixed_seeds':p['seeds'],'seed_selection_task':task['depends_on']} if task['kind']=='a3_process' else {})})
+            return 'partial' if validation.get('quality') in ('partial','unusable') else 'completed'
         except Exception as exc:
             error=str(exc)
-            write(directory/'error.json',{'error':error})
-            # Unsupported model/config/auth should not be silently replaced or endlessly retried.
-            fatal_runtime=isinstance(exc,RuntimeError) and any(x in error.lower() for x in ('unsupported','not supported','unauthorized','model not found','authentication'))
+            history.append({'attempt':attempt,'error':error})
+            fatal_runtime=isinstance(exc,RuntimeError) and any(x in error.lower() for x in ('unsupported','not supported','unauthorized','model not found','authentication','invalid_json_schema','invalid schema for response_format'))
             if fatal_runtime or error.startswith(('Input too large','Judge used tools')):
                 break
-    write(base/'status.json',{'status':'failed','fingerprint':fingerprint,'error':error,
-                             'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage})
+    save_task(run,task,{'status':'failed','fingerprint':fingerprint,'error':error,'attempt':attempt,
+                       'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
+                       'failed_attempts':history,'unvalidated_result':result})
     return 'failed'
 
 
+def stage_progress(label):
+    bar=None
+    def update(done,total):
+        nonlocal bar
+        if bar is None: bar=Progress(label,total)
+        bar.update(done)
+        if done==total: bar.close()
+    return update
+
+
+def rubric_version(config):
+    if config.get('evaluation_area',1)==4:
+        from core_schema import RUBRIC_VERSION as version
+        return version
+    if config.get('evaluation_area',1)==3:
+        from area3_schema import RUBRIC_VERSION as version
+        return version
+    if config.get('evaluation_area',1)==2:
+        from area2_schema import RUBRIC_VERSION as version
+        return version
+    return RUBRIC_VERSION
+
+
+def rubric_prompts(config):
+    area=config.get('evaluation_area',1)
+    if area==4:
+        return {('core_'+n if n!='common' else n):(HERE/f'prompts/core/{n}.md').read_text(encoding='utf-8') for n in ('common','anchors','trajectory')}
+    names=('common','public','private') if area==1 else ('common','anchors','trajectory') if area==2 else ('common','seeds','process','counselor','traits')
+    return {('a3_'+n if area==3 and n!='common' else n):(HERE/f'prompts/area{area}/{n}.md').read_text(encoding='utf-8') for n in names}
+
+
 def prepare(config,args):
-    selected,excluded=discover(ROOT,config['counselors'],config['clients'],args.batch,getattr(args,'storage_root',None))
-    docs,batches=extract(ROOT,selected,args.max_profiles)
-    stamp=datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
-    run=getattr(args,'output_dir',None) or HERE/'results'/f'{stamp}_{uuid.uuid4().hex[:6]}'
-    run=run.resolve()
+    batch_ids=args.batch or config.get('batches',[])
+    if not isinstance(batch_ids,list) or any(not isinstance(b,str) or not b for b in batch_ids):
+        raise ValueError('batches must be a list of nonempty batch IDs')
+    partial=config.get('allow_partial',False)
+    selected,excluded=discover(ROOT,config['counselors'],config['clients'],batch_ids,getattr(args,'storage_root',None),allow_partial=partial,progress=stage_progress('평가 대상 배치 조회'))
+    docs,batches=extract(ROOT,selected,args.max_profiles,allow_partial=partial,progress=stage_progress('원본 대화·내면 읽기'))
+    if not docs:
+        raise ValueError('No evaluable post-fork dialogue snapshots: '+str([b['skipped_dialogues'] for b in batches]))
+    explicit=getattr(args,'output_dir',None)
+    run=(explicit or reserve_run(HERE/'results',config.get('evaluation_area',1))).resolve()
     if (HERE/'results').resolve() not in run.parents:
         raise ValueError('Output directory must be inside eval/results/')
-    run.mkdir(parents=True)
+    if explicit:
+        run.mkdir(parents=True,exist_ok=True)
+        if any(run.iterdir()):
+            raise ValueError('새 평가 결과 폴더가 비어 있지 않습니다. --resume을 사용하세요.')
     tasks=[]
     for doc in docs:
         doc['id']=uuid.uuid4().hex[:16]
@@ -156,33 +247,34 @@ def prepare(config,args):
             for kind in ('public','private'):
                 tid=uuid.uuid4().hex[:20]
                 tasks.append({'id':tid,'document':doc['id'],'kind':kind,'repeat':repeat})
-                write(run/'packets'/f'{tid}.json',packet(doc,kind,tid))
+    if config.get('evaluation_area',1)==2:
+        from area2 import make_tasks
+        tasks=make_tasks(docs,config['repeats'])
+    elif config.get('evaluation_area',1)==4:
+        from core import make_tasks
+        tasks=make_tasks(docs,config['repeats'])
+    elif config.get('evaluation_area',1)==3:
+        from area3 import make_tasks
+        tasks=make_tasks(docs,config['repeats'])
     random.Random(config['seed']).shuffle(tasks)
-    impl=implementation()
-    for relative in impl:
-        destination=run/'snapshot'/relative;destination.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(HERE/relative,destination)
-    for kind,schema in SCHEMAS.items():write(run/'snapshot/schemas'/f'{kind}.json',schema)
-    manifest={'format_version':1,'created_at':datetime.now(timezone.utc).isoformat(),'config':config,
-              'selection':'explicit completed batch IDs' if args.batch else 'latest completed compare batch per counselor/client, ordered by created_at',
+    manifest={'rubric_version':rubric_version(config),'format_version':2,'created_at':datetime.now(timezone.utc).isoformat(),'config':config,
+              'selection':('explicit batch IDs' if batch_ids else 'latest eligible compare batch per counselor/client, ordered by created_at'),
               'storage_roots':[str(p) for p in (getattr(args,'storage_root',None) or [ROOT/'runs'])],
-              'batches':batches,'excluded':excluded,'tasks':tasks,'implementation':impl,
-              'sample_limit':args.max_profiles,'complete_at_preparation':True}
-    for source,job in selected:
-        write(run/'source_jobs'/f'{job["id"]}.json',job)
-    write(run/'manifest.json',manifest);write(run/'normalized.json',docs)
-    write(run/'code_metrics.json',[{'document':d['id'],'batch':d['batch'],'profile':d['profile'],'branch':d['branch'],**d['code']} for d in docs])
+              'batches':batches,'excluded':excluded,'tasks':tasks,'implementation':implementation(),
+              'prompts':rubric_prompts(config),
+              'sample_limit':args.max_profiles,'complete_at_preparation':all(d['generation_complete'] for d in docs)}
+    initialize(run,manifest,docs,progress=stage_progress('평가 입력 스냅샷 저장'))
     print(f'결과 폴더: {run}',flush=True)
     for b in batches:
-        print(f'  {b["counselor"]} × {b["client"]}: {b["id"]}, {len(b["profiles"])} profiles, {b["turns"]} turns / fork {b["fork_turn"]}',flush=True)
-    print(f'대화 {len(docs)}개, 평가 {len(tasks)}회 (+실패 시 재시도), model={config["model"]}, effort={config["effort"]}',flush=True)
+        print(f'  {b["counselor"]} × {b["client"]}: {b["id"]}, {b["n_dialogues"]} dialogues ({b["n_partial_dialogues"]} partial, {len(b["skipped_dialogues"])} skipped), planned {b["turns"]} turns / fork {b["fork_turn"]}',flush=True)
+    print(f'{area_label(config.get("evaluation_area",1))} · 대화 {len(docs)}개, 평가 {len(tasks)}회 (+실패 시 재시도), model={config["model"]}, effort={config["effort"]}',flush=True)
     return run,manifest
 
 
-def smoke(config):
+def smoke(config, output_dir=None):
     """Synthetic requests for both rubrics, never mixed into research results."""
     stamp=datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
-    run=HERE/'results'/f'smoke_{stamp}_{uuid.uuid4().hex[:6]}';run.mkdir(parents=True)
+    run=output_dir or HERE/'results'/f'smoke_{stamp}_{uuid.uuid4().hex[:6]}';run.mkdir(parents=True)
     p={'scope':{'client_start':2,'counselor_start':3},'turns':[
         {'turn':1,'counselor':'오늘 어떤 이야기를 하고 싶으세요?','client':'업무가 너무 많아서 힘들어요.',
          'inner':{'appraisal':{'immediate_feeling':'힘든 일을 이야기하고 싶다.'}}},
@@ -190,25 +282,32 @@ def smoke(config):
          'inner':{'appraisal':{'immediate_feeling':'직접 말하라는 제안이 부담스럽다.'},'private_position':{'withheld_content':'상사에게 말하면 불이익을 받을까 두렵다. 상담사에게 반대하기 어려워 동의한 척한다.'}}},
         {'turn':3,'counselor':'아까 직접 말해 보자는 제안은 어떻게 들리셨어요?','client':'사실 부담스러웠어요. 상사가 불이익을 줄까 봐요.',
          'inner':{'appraisal':{'immediate_feeling':'직접 말하는 것은 여전히 두렵지만 상담사가 물어봐 주니 그 부담을 이야기할 수 있겠다.'}}}]}
-    write(run/'manifest.json',{'implementation':implementation(),'config':config,'synthetic_smoke_only':True,'preflight':preflight(config)})
-    for name in ('common','public','private'):
-        destination=run/f'snapshot/prompts/{name}.md';destination.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(HERE/f'prompts/{name}.md',destination)
+    tasks=[{'id':'smoke_'+kind,'document':'synthetic','kind':kind,'repeat':0} for kind in ('public','private')]
+    manifest={'rubric_version':rubric_version(config),'implementation':implementation(),'config':{**config,'repeats':1},'synthetic_smoke_only':True,
+              'preflight':preflight(config),'tasks':tasks,
+              'prompts':rubric_prompts(config)}
+    doc={**p,'id':'synthetic','client':'synthetic','counselor':'synthetic','batch':'smoke','profile':'sample','branch':'synthetic'}
+    if config.get('evaluation_area',1) in (2,3,4):
+        if config['evaluation_area']==4:
+            from core import make_tasks
+        elif config['evaluation_area']==3:
+            from area3 import make_tasks
+        else:
+            from area2 import make_tasks
+        doc.update(fork_turn=3,total_turns=3,generation_complete=True,scope={'client_start':3,'counselor_start':4})
+        tasks=make_tasks([doc],1);manifest['tasks']=tasks
+    initialize(run,manifest,[doc])
     failed=0
-    for kind in ('public','private'):
-        tid='smoke_'+kind
-        task={'id':tid,'document':'synthetic','kind':kind,'repeat':0}
-        payload={**p,'packet_id':tid,'turns':[{k:v for k,v in t.items() if k!='inner' or kind=='private'} for t in p['turns']]}
-        write(run/'packets'/f'{tid}.json',payload)
+    for task in tasks:
         status=judge(run,task,config)
-        print(f'Synthetic smoke {kind}: {status} — {run}',flush=True)
-        if status=='failed':
+        print(f'Synthetic smoke {task["kind"]}: {status} — {run}',flush=True)
+        if status in ('failed','blocked'):
             failed+=1
-            print(read(run/f'judgments/{tid}/status.json')['error'],file=sys.stderr)
+            print(task_state(run,task)['error'],file=sys.stderr)
     return int(bool(failed))
 
 
-def main():
+def argument_parser():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--config',type=Path,default=HERE/'config.json')
     ap.add_argument('--counselor',action='append',help='repeat to select multiple counselors')
@@ -220,13 +319,22 @@ def main():
     for flag in ('workers','repeats','retries','timeout-seconds'):
         ap.add_argument('--'+flag,type=int)
     ap.add_argument('--model');ap.add_argument('--effort')
+    ap.add_argument('--evaluation-area',type=lambda x:4 if x=='core' else int(x),choices=(1,2,3,4),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역')
     mode=ap.add_mutually_exclusive_group()
-    mode.add_argument('--prepare-only','--dry-run',action='store_true',help='parse + snapshot + code summaries + NA plots; no LLM calls')
+    mode.add_argument('--prepare-only','--dry-run',action='store_true',help='freeze inputs + prepare dialogue JSONs + code summaries + NA plots; no LLM calls')
     mode.add_argument('--resume',type=Path,help='retry missing/failed judgments from a frozen run')
     mode.add_argument('--report-only',type=Path,help='regenerate summaries/plots from saved validated judgments')
     mode.add_argument('--smoke-test',action='store_true',help='two synthetic CLI requests (public/private); not a batch evaluation')
-    args=ap.parse_args()
+    return ap
+
+
+def load_config(args):
     config=read(args.config)
+    config.setdefault('evaluation_area',1)
+    if getattr(args,'evaluation_area',None) is not None:config['evaluation_area']=args.evaluation_area
+    if config['evaluation_area']=='core':config['evaluation_area']=4
+    if type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4):
+        raise ValueError('evaluation_area must be 1, 2, 3, 4 or core')
     for key in ('model','effort','workers','repeats','retries','timeout_seconds'):
         if getattr(args,key) is not None:config[key]=getattr(args,key)
     for key in ('counselors','clients'):
@@ -235,22 +343,29 @@ def main():
         if not isinstance(config[k],int) or config[k]<1:raise ValueError(k+' must be positive')
     if config['retries']<0 or args.max_profiles is not None and args.max_profiles<1:
         raise ValueError('retries must be >=0; max_profiles must be >=1')
-    if args.smoke_test:return smoke(config)
+    return config
+
+
+def main(argv=None):
+    args=argument_parser().parse_args(argv)
+    config=load_config(args)
+    if args.smoke_test:return smoke(config,args.output_dir)
     from report import generate
     if args.resume or args.report_only:
         run=(args.resume or args.report_only).resolve()
         if HERE/'results' not in run.parents:
             raise ValueError('Resume/report path must be inside eval/results/')
-        manifest=read(run/'manifest.json')
+        manifest=read_json_progress(run/'manifest.json')
         if manifest['implementation']!=implementation():
             raise ValueError('Evaluation implementation/prompts changed since snapshot. Start a new run to avoid mixing rubrics.')
         config=manifest['config']
         for key in ('workers','retries','timeout_seconds'):
             if getattr(args,key) is not None:config={**config,key:getattr(args,key)}
-        if any(getattr(args,k) is not None for k in ('model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root')) or args.batch:
+        if any(getattr(args,k) is not None for k in ('model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root','evaluation_area')) or args.batch:
             raise ValueError('Resume uses frozen input/model/rubric. Start a new run to change these.')
     else:
         run,manifest=prepare(config,args)
+    prime_inputs(run,manifest)
     # Prevent two local invocations from writing the same resumed result folder.
     with (run/'.run.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -259,29 +374,47 @@ def main():
             missing=generate(run)
             print(f'집계/그래프 저장 완료. 미완료 평가 {missing}개. LLM 호출 없음.',flush=True)
             return 0
-        write(run/'preflight.json',preflight(config))
+        manifest['preflight']=preflight(config)
+        write(run/'manifest.json',manifest)
         tasks=manifest['tasks'];states=Counter()
         def progress():
-            write(run/'progress.json',{'total':len(tasks),'completed':states['completed']+states['cached'],
-                                      'failed':states['failed'],'finished':sum(states.values())})
+            write(run/'progress.json',{'total':len(tasks),'completed':states['completed']+states['cached']+states['partial']+states['cached_partial'],
+                                      'failed':states['failed'],'blocked':states['blocked'],'partial':states['partial']+states['cached_partial'],'finished':sum(states.values())})
         progress()
-        # One real task first: catch model/auth/config errors before starting the queue.
-        if tasks:
-            status=judge(run,tasks[0],config);states[status]+=1
-            progress()
-            print(f'[1/{len(tasks)}] {tasks[0]["kind"]}: {status}',flush=True)
-            if status=='failed':
-                generate(run)
-                print('첫 평가 실패. 상세: '+str(run/'judgments'/tasks[0]['id']/'status.json'),file=sys.stderr)
-                return 1
-        with concurrent.futures.ThreadPoolExecutor(max_workers=config['workers']) as pool:
-            future_map={pool.submit(judge,run,t,config):t for t in tasks[1:]}
-            for i,future in enumerate(concurrent.futures.as_completed(future_map),start=2):
-                status=future.result();states[status]+=1
-                progress()
-                print(f'[{i}/{len(tasks)}] {future_map[future]["kind"]}: {status}',flush=True)
+        bar=Progress('LLM 평가',len(tasks),'건')
+        def show(running=0):
+            bar.update(sum(states.values()),f'성공 {states["completed"]+states["cached"]+states["partial"]+states["cached_partial"]} / 실패 {states["failed"]} / 일부 항목 제외 {states["partial"]+states["cached_partial"]} / 의존 실패 {states["blocked"]} / 진행 중 {running}')
+        area=config.get('evaluation_area',1)
+        seed_kind='a3_seeds' if area==3 else 'core_anchors' if area==4 else 'anchors'
+        phases=([[t for t in tasks if t['kind']==seed_kind],
+                 [t for t in tasks if t['kind']!=seed_kind]] if area in (2,3,4) else [tasks])
+        for phase_index,phase in enumerate(phases):
+            if not phase:continue
+            if len(phases)>1:
+                print(f'\n{area_label(area)}: '+('공통 경험 선정' if phase_index==0 else '분기별 평가'),flush=True)
+            # Smoke the first task before opening the full queue, as in area 1.
+            remaining=phase
+            if phase_index==0:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as first_pool:
+                    first=first_pool.submit(judge,run,phase[0],config)
+                    while not first.done():show(1);time.sleep(1)
+                    status=first.result()
+                states[status]+=1;progress();show()
+                if status=='failed':
+                    bar.close('첫 평가 실패',complete=False);generate(run)
+                    print('첫 평가 실패. 상세: '+str(run/phase[0]['result_file']),file=sys.stderr)
+                    return 1
+                remaining=phase[1:]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=config['workers']) as pool:
+                pending={pool.submit(judge,run,t,config) for t in remaining}
+                while pending:
+                    done,pending=concurrent.futures.wait(pending,timeout=1,return_when=concurrent.futures.FIRST_COMPLETED)
+                    for future in done:states[future.result()]+=1
+                    if done:progress()
+                    show(sum(f.running() for f in pending))
+        bar.close(f'성공 {states["completed"]+states["cached"]+states["partial"]+states["cached_partial"]} / 실패 {states["failed"]} / 일부 항목 제외 {states["partial"]+states["cached_partial"]}')
         missing=generate(run)
-        print(f'완료: {dict(states)}\n보고서: {run/"report.md"}\n그림: {run/"figures"}',flush=True)
+        print(f'완료: {dict(states)}\n보고서: {run/"report.md"}\n그림: {run/AXIS_DIR} · {run/COMBO_DIR}',flush=True)
         return 1 if missing else 0
 
 

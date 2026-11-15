@@ -15,12 +15,12 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict');
   assert.deepEqual(await page.$$eval('#mode option',o=>o.map(x=>x.value)),['versions','compare:Q3compare_memory','compare:Q3compare_memory_private_position',...['Q3cm','Q3cm_split','Q3cm_temporal','Q3cm_state','Q3cm_tools','Q3cm_review','Q3cm_full'].map(v=>'compare:'+v)]);
   for(const v of ['P3rs_sub_gate','P3rs_observe','P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_hypothesis','P3rs_review','P3rs_full'])assert(await page.$(`#counselor option[value="${v}"]`));
   assert.deepEqual([await page.$eval('#concurrency',e=>e.value),await page.$eval('#retries',e=>e.value)],['100','3']);
-  // Server choice: the current value, or 192.168.0.n on port 8002.
-  assert.equal(await shown('#endpoint'),true);assert.equal(await shown('#endpoint-octet'),false);
-  await page.select('#endpoint-mode','lan');assert.equal(await shown('#endpoint'),false);
-  await page.$eval('#endpoint-octet',e=>{e.value=57;e.dispatchEvent(new Event('input',{bubbles:true}));});
-  assert.equal(await page.$eval('#endpoint-preview',e=>e.textContent),'http://192.168.0.57:8002/v1');
-  await page.select('#endpoint-mode','current');
+  // Row controls: LAN n and capacity beside a fixed local address.
+  await page.select('#model-server-list .server-kind','lan');
+  await page.$eval('#model-server-list .server-n',e=>{e.value='57';e.dispatchEvent(new Event('input',{bubbles:true}));});
+  await page.click('#model-server-list .server-add');assert.equal(await page.$$eval('#model-server-list .server-row',e=>e.length),2);
+  await page.$eval('#model-server-list .server-row:last-child .server-remove',e=>e.click());
+  await page.select('#model-server-list .server-kind','local');
   await page.$eval('#concurrency',e=>{e.value=1;});
   await page.select('#mode','compare:Q3compare_memory');
   assert.equal(await shown('#version-setting'),false);assert.equal(await shown('#fork-setting'),true);

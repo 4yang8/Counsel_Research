@@ -1,0 +1,32 @@
+결과 폴더: /home2/sjyang114/Counsel_Research_dynamic_client_new/eval/results/20261112_103528_0bcb0a
+  P3rs × Q3cm: 1112_110801_12, 5 profiles, 10 turns / fork 5
+  P3rs × Q3cm_split: 1112_110802_02, 5 profiles, 10 turns / fork 5
+  P3rs × Q3compare_memory: 1112_110800, 5 profiles, 10 turns / fork 5
+  P3rs × Q3compare_memory_private_position: 1112_110801_02, 5 profiles, 10 turns / fork 5
+  P3rs_full × Q3compare_memory: 1112_110801, 5 profiles, 10 turns / fork 5
+  P3rs_full × Q3compare_memory_private_position: 1112_110801_11, 5 profiles, 10 turns / fork 5
+  P3rs_ledger × Q3cm: 1112_110801_16, 5 profiles, 10 turns / fork 5
+  P3rs_ledger × Q3compare_memory_private_position: 1112_110801_06, 5 profiles, 10 turns / fork 5
+  P3rs_observe × Q3compare_memory: 1112_110800_04, 5 profiles, 10 turns / fork 5
+  P3rs_observe × Q3compare_memory_private_position: 1112_110801_05, 5 profiles, 10 turns / fork 5
+  P3rs_review × Q3cm: 1112_110801_20, 5 profiles, 10 turns / fork 5
+  P3rs_review × Q3compare_memory: 1112_110800_09, 5 profiles, 10 turns / fork 5
+  P3rs_review × Q3compare_memory_private_position: 1112_110801_10, 5 profiles, 10 turns / fork 5
+  P3rs_sub × Q3cm: 1112_110801_13, 5 profiles, 10 turns / fork 5
+  P3rs_sub × Q3cm_split: 1112_110802_03, 5 profiles, 10 turns / fork 5
+  P3rs_sub × Q3compare_memory: 1112_110800_02, 5 profiles, 10 turns / fork 5
+  P3rs_sub × Q3compare_memory_private_position: 1112_110801_03, 5 profiles, 10 turns / fork 5
+  P3rs_sub_gate × Q3cm: 1112_110801_14, 5 profiles, 10 turns / fork 5
+  P3rs_sub_gate × Q3cm_split: 1112_110802_04, 5 profiles, 10 turns / fork 5
+  P3rs_sub_gate × Q3compare_memory: 1112_110800_03, 5 profiles, 10 turns / fork 5
+  P3rs_sub_gate × Q3compare_memory_private_position: 1112_110801_04, 5 profiles, 10 turns / fork 5
+  P3rs_tools × Q3cm: 1112_110801_17, 5 profiles, 10 turns / fork 5
+  P3rs_tools × Q3cm_split: 1112_110802_07, 5 profiles, 10 turns / fork 5
+  P3rs_tools × Q3compare_memory: 1112_110800_06, 5 profiles, 10 turns / fork 5
+  P3rs_tools × Q3compare_memory_private_position: 1112_110801_07, 5 profiles, 10 turns / fork 5
+대화 250개, 평가 500회 (+실패 시 재시도), model=gpt-6-luna, effort=max
+[1/500] public: completed
+[2/500] public: completed
+[3/500] public: completed
+[4/500] public: completed
+[5/500] public: completed

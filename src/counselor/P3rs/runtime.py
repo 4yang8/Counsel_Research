@@ -14,6 +14,9 @@ from pathlib import Path
 import runtime.user_templates as user_templates
 from counselor.P3q.runtime import numbered, squash
 from runtime.cancellation import Cancelled
+from runtime import retry_feedback
+from counselor.rs_variants import followup, process
+from runtime.experiment_schema import validate
 
 HERE = Path(__file__).resolve().parent
 VERSION = 'P3rs'
@@ -104,16 +107,28 @@ def record(parsed, public, pending, unchecked=()):
     if asked:
         pending = [p for p in pending if p['client_turn'] != asked]
         unchecked = [u for u in unchecked if u['counselor_turn'] != asked]
-    if move in INTERVENTIONS:
+    if 'reaction_check' in parsed:
+        check=parsed['reaction_check'];t=check['target_turn']
+        row['interventions']=copy.deepcopy(parsed['interventions'])
+        row['reaction_check']=copy.deepcopy(check)
+        if check['kind']!='none':
+            pending=[p for p in pending if p['client_turn']!=t]
+            unchecked=[u for u in unchecked if u['counselor_turn']!=t]
+            if check['kind']=='check_in':row['check'].update(is_check=True,counselor_turn=t,gap=latest-t,valid=True)
+            else:row['explore'].update(is_explore=True,client_turn=t,gap=latest-t,valid=True)
+        if parsed['interventions'] and t!=row['counselor_turn']:
+            unchecked.append({'counselor_turn':row['counselor_turn'],'move':parsed['interventions'][0]['kind'],'utterance':parsed['utterance'].strip()})
+    elif move in INTERVENTIONS:
         unchecked.append({'counselor_turn': row['counselor_turn'], 'move': move, 'utterance': parsed['utterance'].strip()})
     return row, pending, unchecked
 
 
-def call(config, backend, base_build, emit, cancelled, system, user, schema, phase, label=VERSION, body=None):
+def call(config, backend, base_build, emit, cancelled, system, user, schema, phase, label=VERSION, body=None, feedback_data=None):
     """One streamed structured-output call. Returns the parsed JSON object and token usage."""
     payload = base_build(config, {'system_prompt': system, 'messages': [{'role': 'user', 'content': user}],
                                   'generation': copy.deepcopy(config['generation']), **(body or {})}, [], False)
     payload['structured_outputs'] = {'json': copy.deepcopy(schema)}
+    retry_feedback.inject(payload, data=feedback_data)
     if cancelled():
         raise Cancelled('상담사 생성을 중단했습니다.')
     emit('request', phase=phase, label=label, iteration=1, payload=copy.deepcopy(payload))
@@ -173,15 +188,27 @@ def state(session, version):
     return previous.get('records', []), previous.get('pending', []), previous.get('unchecked', [])
 
 
+@retry_feedback.stage('main')
 def run(config, session, backend, base_build, emit, cancelled, directory):
     public = session['public_dialogue']
     records, pending, unchecked = state(session, VERSION)
-    user = user_templates.render('counselor', VERSION, dialogue=numbered(public), notes=notes(pending, unchecked, asked(records)))
+    modern=process.REVISION in session['settings']['counselor_system_prompt']
+    tracking=process if modern else followup
+    revised=modern or followup.REVISION in session['settings']['counselor_system_prompt']
+    events=copy.deepcopy((session.get('counselor_checkpoint') or {}).get('events',[]))
+    memo=notes(pending,unchecked,asked(records))
+    if revised:memo+='\n\n### 질문 후에도 추적하는 공개 사건 / followup_events\n'+json.dumps(tracking.summary(events),ensure_ascii=False)
+    user = user_templates.render('counselor', VERSION, dialogue=numbered(public), notes=memo)
     parsed, usage = call(config, backend, base_build, emit, cancelled, session['settings']['counselor_system_prompt'],
-                         user, SCHEMA, VERSION + ' 발화 생성')
+                         user, tracking.speech_schema(SCHEMA) if revised else SCHEMA, VERSION + ' 발화 생성',
+                         feedback_data={'public_dialogue':public,'events':events})
     if not valid_move(parsed) or not valid_marker(parsed.get('marker')):
         raise ValueError(VERSION + ' 응답 형식이 올바르지 않습니다.')
+    if revised:validate(parsed,tracking.speech_schema(SCHEMA))
+    if modern:process.validate_speech(parsed,public)
     row, pending, unchecked = record(parsed, public, pending, unchecked)
+    if revised:row.update(followup_updates=copy.deepcopy(parsed['followup_updates']),process_revision='20261114' if modern else '20261113')
     checkpoint = {'version': VERSION, 'records': [*copy.deepcopy(records), row], 'pending': pending, 'unchecked': unchecked}
+    if revised:checkpoint['events']=tracking.finish(events,parsed,public)
     emit('version_event', version=VERSION, section='rupture', action='recorded', data=row)
     return parsed['utterance'].strip(), checkpoint, usage

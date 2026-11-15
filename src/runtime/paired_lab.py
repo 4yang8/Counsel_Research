@@ -19,7 +19,7 @@ import runtime.reasoning_budget as reasoning_budget
 import client.state_summary.runtime as state_summary
 from counselor import catalog as counselor_catalog
 from runtime.cancellation import Cancelled
-from storage import paired_state
+from storage import paired_state, batch_store
 
 from project_paths import PROJECT_ROOT
 HERE = PROJECT_ROOT
@@ -43,6 +43,7 @@ def c4_class():
 def root(server, session):
     if not isinstance(session, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', session):
         raise ValueError('올바르지 않은 대화 세션 ID입니다.')
+    if batch_store.locate(server,session):return batch_store.workspace(server,session)
     with server.paired_registry_lock:
         location = server.paired_locations.get(session)
         if location is None:
@@ -53,7 +54,7 @@ def root(server, session):
     return Path(location) / 'paired' / session
 
 
-def new_session_id(server):
+def new_session_id(server, storage_target=None):
     stamp = datetime.now(timezone(timedelta(hours=9))).strftime('%y%m%d_%H%M%S')
     with server.paired_registry_lock:
         preferred = Path(server.storage_dir)
@@ -62,8 +63,12 @@ def new_session_id(server):
         while True:
             session = stamp if number == 1 else f'{stamp}_{number}'
             number += 1
-            if session in server.paired_locations or any((base / 'paired' / session).exists() for base in roots):
+            if session in server.paired_locations or batch_store.locate(server,session) or any((base / 'paired' / session).exists() for base in roots):
                 continue
+            if storage_target is not None:
+                batch_store.register(server,session,storage_target)
+                server.paired_locations[session]=preferred
+                return session
             try:
                 (preferred / 'paired' / session).mkdir(parents=True)
             except FileExistsError:
@@ -73,6 +78,7 @@ def new_session_id(server):
 
 
 def read_session(server, session):
+    if batch_store.locate(server,session):return batch_store.load_session(server,session)
     path = root(server, session) / 'session.json'
     if not path.is_file():
         raise ValueError('저장된 양방향 대화가 없습니다.')
@@ -106,6 +112,8 @@ def retry_manual(server, session):
 
 
 def save_session(server, session):
+    if batch_store.locate(server,session['session_id']):
+        return batch_store.save_session(server,session)
     if paired_state.immutable(session):
         state_summary.write_new(root(server, session['session_id']) / 'session.json', session)
     else:
@@ -179,7 +187,7 @@ def comparison_metadata(value):
     return copy.deepcopy(value)
 
 
-def create(server, config, body, runtime, base_build):
+def create(server, config, body, runtime, base_build, storage_target=None):
     connection_settings.apply(config, body)
     request = copy.deepcopy(body)
     if 'comparison' in request:
@@ -239,7 +247,7 @@ def create(server, config, body, runtime, base_build):
         public = [{'role': role, 'content': row[role]} for row in public for role in ('counselor', 'client')]
     public.append({'role': 'counselor', 'content': current})
     modes = speaker_modes(request.get('speaker_modes'))
-    session = {'session_id': new_session_id(server), 'client_version': request['experiment_version'], 'counselor_version': counselor,
+    session = {'session_id': new_session_id(server,storage_target), 'client_version': request['experiment_version'], 'counselor_version': counselor,
                'speaker_modes': modes,
                'connection': {key: copy.deepcopy(config[key]) for key in
                               ('model', 'vllm_url', 'timeout_seconds', 'inspect_prompt', 'inspection_timeout_seconds', 'api_key_env', 'chat_template_kwargs') if key in config},
@@ -334,6 +342,12 @@ def counselor_step(config, session, backend, base_build, emit, cancelled, direct
 
 
 def client_step(server, config, session, backend, runtime, base_build, emit, cancelled, attempt):
+    if batch_store.locate(server,session['session_id']):
+        working=batch_store.prepare(server,session,attempt)
+        try:return _client_step(server,config,session,backend,runtime,base_build,emit,cancelled,attempt,working)
+        except BaseException:
+            shutil.rmtree(working,ignore_errors=True)
+            raise
     if paired_state.immutable(session):
         return _client_step(server, config, session, backend, runtime, base_build,
                             emit, cancelled, attempt)
@@ -417,6 +431,9 @@ def handle_get(handler):
         attempt = params.get('attempt', [''])[0]
         if attempt not in [row['turn_id'] for row in session['attempts']]:
             raise ValueError('이 세션의 실행 기록이 아닙니다.')
+        if batch_store.locate(handler.server,session['session_id']):
+            handler.json_response({'events':batch_store.events(handler.server,session['session_id'],attempt)})
+            return True
         path = root(handler.server, session['session_id']).parent.parent / 'paired/logs' / session['session_id'] / (attempt + '.events.jsonl')
         from storage.event_journal import read_events
         handler.json_response({'events': read_events(path)})

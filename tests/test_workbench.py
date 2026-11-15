@@ -23,6 +23,7 @@ def workbench_fixture():
     server,model,temp=fixture(model_handler=VariantModel)
     target=Path(temp.name)/'eval'
     shutil.copytree(ROOT/'eval',target,ignore=shutil.ignore_patterns('results','web_jobs','__pycache__'))
+    shutil.copytree(ROOT/'frontend/fonts',Path(temp.name)/'frontend/fonts',dirs_exist_ok=True)
     server.eval_patch=patch.object(evaluation_jobs,'EVAL',target)
     server.eval_patch.start()
     return server,model,temp
@@ -81,7 +82,7 @@ class WorkbenchTests(unittest.TestCase):
                          {(c,s) for c in ['Q3cm','Q3cm_split'] for s in ['P3rs','P3rs_sub_gate']})
         self.assertEqual(group['turn_percent'],100)
         for child in group['children']:
-            self.assertRegex(child['id'],r'^\d{4}_\d{6}(?:_\d+)?$')
+            self.assertRegex(child['id'],r'^\d{4}_\d{6}(?:_\d+)?(?:__\d+)?$')
             job=profile_batch.read(self.server,child['id'])
             self.assertEqual(job['options']['fork_turn'],2)
             self.assertEqual(job['options']['turns'],3)
@@ -90,9 +91,9 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_invalid_matrix_is_rejected_before_any_jobs_created(self):
         with self.assertRaises(HTTPError): self.send('/api/batch_matrix/create',self.body(clients=['Q3cm','missing']))
-        self.assertEqual(list((self.server.storage_dir/'profile_batches').glob('*/job.json')),[])
+        self.assertEqual(list((self.server.storage_dir/'batches').glob('*/*/job.json')),[])
         with self.assertRaises(HTTPError): self.send('/api/batch_matrix/create',self.body(fork_turn=99))
-        self.assertEqual(list((self.server.storage_dir/'batch_groups').glob('*/job.json')),[])
+        self.assertEqual(list((self.server.storage_dir/'batches').glob('*/batch.json')),[])
 
     def test_matrix_stop_resume_and_no_independent_child_restart(self):
         original=profile_batch.advance
@@ -116,12 +117,21 @@ class WorkbenchTests(unittest.TestCase):
         options=self.get('/api/evaluation/options')
         self.assertTrue(next(r for r in options['batches'] if r['id']==bid)['eligible'])
         job=self.send('/api/evaluation/create',{'selection':'latest','clients':['Q3cm'],'counselors':['P3rs'],
-                                               'prepare_only':True,'workers':3,'repeats':2})
+                                               'prepare_only':True,'workers':3,'repeats':2,'evaluation_area':1})
         done=self.wait('/api/evaluation/job?id='+job['id'])
         self.assertEqual(done['status'],'completed',done.get('log'))
         self.assertEqual(done['estimated_tasks'],8)
+        self.assertRegex(done['result_id'],r'^\d{8}_\d{6}_평가영역1(?:_\d+)?$')
+        self.assertTrue(any(a['name']=='평가대상.md' for a in done['artifacts']))
         self.assertEqual(done['config']['workers'],3)
-        self.assertTrue(any(a['name'].endswith('.png') for a in done['artifacts']))
+        pictures=[a for a in done['artifacts'] if a['name'].endswith('.png')]
+        self.assertEqual(len(pictures),7)
+        self.assertTrue(any(a['name'].startswith('figures_조합별/') for a in pictures))
+        self.assertTrue(any('내면과_발화의_불일치' in a['name'] for a in pictures))
+        for a in pictures:
+            with urlopen(f'http://127.0.0.1:{self.server.server_port}'+a['url']) as response:
+                self.assertEqual(response.headers['Content-Type'],'image/png')
+                self.assertTrue(response.read().startswith(b'\x89PNG'))
         self.assertEqual([b['id'] for b in done['batches']],[bid])
         raw=evaluation_jobs.json_read(evaluation_jobs.path(job['id'])/'job.json')
         self.assertIn('--storage-root',raw['command'])
@@ -132,6 +142,54 @@ class WorkbenchTests(unittest.TestCase):
         with patch.object(evaluation_jobs,'launch',side_effect=lambda j:j):
             resumed=evaluation_jobs.resume(job['id'],{'workers':4})
         self.assertIn('--resume',resumed['command']);self.assertEqual(resumed['command'][-1],'4')
+
+    def test_area2_prepare_freezes_shared_anchor_dependencies(self):
+        group=self.generate(clients=['Q3cm'],counselors=['P3rs'])
+        job=self.send('/api/evaluation/create',{'selection':'explicit','batches':group['batches'],
+                        'evaluation_area':2,'prepare_only':True,'workers':2,'repeats':1})
+        done=self.wait('/api/evaluation/job?id='+job['id'])
+        self.assertEqual(done['status'],'completed',done.get('log'))
+        self.assertEqual(done['estimated_tasks'],3)
+        pictures=[a for a in done['artifacts'] if a['name'].endswith('.png')]
+        self.assertEqual(len(pictures),5)
+        manifest=evaluation_jobs.json_read(evaluation_jobs.EVAL/'results'/done['result_id']/'manifest.json')
+        anchors=[t for t in manifest['tasks'] if t['kind']=='anchors']
+        tracks=[t for t in manifest['tasks'] if t['kind']=='trajectory']
+        self.assertEqual(len(anchors),1);self.assertEqual(len(tracks),2)
+        self.assertEqual({t['depends_on'] for t in tracks},{anchors[0]['id']})
+
+    def test_area3_prepare_exposes_all_axes_and_guides(self):
+        group=self.generate(clients=['Q3cm'],counselors=['P3rs'])
+        job=self.send('/api/evaluation/create',{'selection':'explicit','batches':group['batches'],
+                        'evaluation_area':3,'prepare_only':True,'workers':2,'repeats':1})
+        done=self.wait('/api/evaluation/job?id='+job['id'],seconds=100)
+        self.assertEqual(done['status'],'completed',done.get('log'))
+        self.assertEqual(done['estimated_tasks'],7)
+        self.assertIn('평가영역3',done['result_id'])
+        self.assertEqual(len([a for a in done['artifacts'] if a['name'].endswith('.png')]),20)
+        guide=next(a for a in done['artifacts'] if a['name']=='평가해석안내.md')
+        with urlopen(f'http://127.0.0.1:{self.server.server_port}'+guide['url']) as response:
+            self.assertIn('가설과의 관계',response.read().decode())
+        manifest=evaluation_jobs.json_read(evaluation_jobs.EVAL/'results'/done['result_id']/'manifest.json')
+        from collections import Counter
+        self.assertEqual(Counter(t['kind'] for t in manifest['tasks']),
+                         {'a3_seeds':1,'a3_process':2,'a3_counselor':2,'a3_traits':2})
+
+    def test_core_prepare_exposes_six_axes_and_shared_tasks(self):
+        group=self.generate(clients=['Q3cm'],counselors=['P3rs'])
+        job=self.send('/api/evaluation/create',{'selection':'explicit','batches':group['batches'],
+                        'evaluation_area':4,'prepare_only':True,'workers':2,'repeats':1})
+        done=self.wait('/api/evaluation/job?id='+job['id'],seconds=100)
+        self.assertEqual(done['status'],'completed',done.get('log'))
+        self.assertEqual(done['estimated_tasks'],3)
+        self.assertIn('핵심평가영역',done['result_id'])
+        self.assertEqual(len([a for a in done['artifacts'] if a['name'].endswith('.png')]),7)
+        manifest=evaluation_jobs.json_read(evaluation_jobs.EVAL/'results'/done['result_id']/'manifest.json')
+        from collections import Counter
+        self.assertEqual(Counter(t['kind'] for t in manifest['tasks']),{'core_anchors':1,'core_trajectory':2})
+        guide=next(a for a in done['artifacts'] if a['name']=='평가해석안내.md')
+        with urlopen(f'http://127.0.0.1:{self.server.server_port}'+guide['url']) as response:
+            self.assertIn('가설과의 관계',response.read().decode())
 
     def test_latest_is_per_pair_and_explicit_rejects_incomplete(self):
         rows=[{'id':'new','eligible':True,'client':'Q3cm','counselor':'P3rs'},

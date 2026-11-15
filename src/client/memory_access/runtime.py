@@ -29,6 +29,10 @@ LABELS.update(dict(cm='compare memory · 입장 기록 기본형', cm_split='실
                    cm_temporal='과거 경험 / 현재 판단 분리', cm_state='사건별 내면 상태 갱신',
                    cm_tools='필요 시 과거 내면 조회 툴', cm_review='발화 초안 검토', cm_full='시간·반응·표현·검토·상태 통합'))
 LABELS.update({'Q3'+v:LABELS[v] for v in ALL_CM_VERSIONS if v.startswith('cm')})
+LABELS['Q3cm_strict'] = '관련 경험 전수 검토 · 반응/표현 분리 · 사건 갱신'
+LABELS['Q3cm_strict_compact'] = 'strict 기반 · 핵심 내면만 간결 기록 · 표현 근거 통합'
+LABELS['Q3cm_strict_items'] = 'strict 기반 · 비공개 항목 라우팅 · 공개/보류 횟수 관리'
+LABELS['Q3cm_strict_compact_items'] = 'strict 간결 기록 · 비공개 항목 라우팅 · 공개/보류 횟수 관리'
 DEFAULTS = dict(top_k=3, oracle_turns=[], oracle_plan={}, seed=None, input_char_limit=240000,
                 embedding_backend='local', embedding_path=MODEL_PATH, embedding_device='auto',
                 embedding_url='', embedding_model='Qwen/Qwen3-Embedding-4B', embedding_timeout=120)
@@ -154,11 +158,11 @@ def configure(config, body):
         # Session-level switch; stand-alone use behaves like the provided branch.
         if body.setdefault('compare_memory_mode','provided') not in COMPARE_MODES:
             raise ValueError('compare_memory_mode는 provided 또는 withheld입니다.')
-    if version in ALL_CM_VERSIONS and version not in ('cm','Q3cm'):
+    if version in ALL_CM_VERSIONS and version != 'cm':
         from .cm_runtime import bundle, STAGES
         if 'cm_prompts' not in body:
             body['cm_prompts'] = saved.get('cm_prompts') or bundle(version)
-        if not isinstance(body['cm_prompts'], dict) or set(body['cm_prompts']) != set(STAGES[version]):
+        if not isinstance(body['cm_prompts'], dict) or set(body['cm_prompts']) not in (set(STAGES[version]), *([{'state'}] if version == 'Q3cm_state' and 'process_revision: 20261113' not in body.get('system_prompt','') else [])):
             raise ValueError('cm 단계 프롬프트 목록을 확인하세요.')
         if any(not isinstance(v,str) or not v.strip() for v in body['cm_prompts'].values()):
             raise ValueError('cm 단계 프롬프트가 비어 있습니다.')
@@ -430,7 +434,7 @@ class MemoryRuntime:
 
 RUNTIMES={version:MemoryRuntime(version) for version in VERSIONS}
 from .cm_runtime import CompareRuntime
-RUNTIMES.update({version:CompareRuntime(version) for version in ALL_CM_VERSIONS if version not in ('cm','Q3cm')})
+RUNTIMES.update({version:CompareRuntime(version) for version in ALL_CM_VERSIONS if version != 'cm'})
 
 
 def snapshot(config,version,sid):

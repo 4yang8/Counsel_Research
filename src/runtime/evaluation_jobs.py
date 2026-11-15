@@ -1,5 +1,6 @@
 """HTTP control plane for the existing blinded eval CLI. No shell command input."""
 import copy
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,11 +13,22 @@ from urllib.parse import parse_qs, urlsplit, urlencode
 
 from project_paths import PROJECT_ROOT
 from runtime import job_ids, profile_batch
+from storage import batch_store
 from counselor.P1.runtime import write
 
 EVAL = PROJECT_ROOT / 'eval'
 LOCK = threading.RLock()
-ARTIFACTS = {'report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv'}
+ARTIFACTS = {'평가해석안내.md','durations.csv','counselor_transitions.csv','trait_ratings.csv','survival.csv','평가대상.md','report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv','paired_opportunities.csv','validation_issues.csv'}
+
+
+def reserve_result(area):
+    spec=importlib.util.spec_from_file_location('eval_output_layout',EVAL/'output_layout.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.reserve_run(EVAL/'results',area).name
+
+
+def allowed_figure(name):
+    return bool(re.fullmatch(r'figures(?:_평가축별|_조합별)?/[A-Za-z0-9_가-힣-]+\.png',name))
 
 
 def json_read(path): return json.loads(path.read_text(encoding='utf-8'))
@@ -39,9 +51,8 @@ def process_token(pid):
 def catalog(server):
     rows=[]
     with server.batch_lock:
-        for root in sorted(server.storage_roots):
-            for p in (Path(root)/'profile_batches').glob('*/job.json'):
-                job=profile_batch.read(server,p.parent.name)
+        for p in batch_store.job_paths(server.storage_roots):
+                job=profile_batch.read(server,json.loads(p.read_text())['id'])
                 eligible=job.get('mode')=='compare' and job['status']=='completed' and bool(job['rows']) and all(r['status']=='completed' for r in job['rows'])
                 rows.append({'id':job['id'],'created_at':job['created_at'],'status':job['status'],
                              'client':job['versions'][0] if len(job['versions'])==1 else ', '.join(job['versions']),
@@ -95,9 +106,9 @@ def read(jid):
     result['progress']={**{'total':job.get('estimated_tasks',0),'completed':0,'failed':0,'finished':0},**progress}
     result['artifacts']=[]
     if run.is_dir():
-        for f in sorted([*(run/name for name in ARTIFACTS), *(run/'figures').glob('*.png')]):
+        for f in sorted([*(run/name for name in ARTIFACTS), *(p for folder in ('figures','figures_평가축별','figures_조합별') for p in (run/folder).glob('*.png'))]):
             relative=f.relative_to(run).as_posix()
-            if f.is_file() and (relative in ARTIFACTS or re.fullmatch(r'figures/[a-z_]+\.png',relative)):
+            if f.is_file() and (relative in ARTIFACTS or allowed_figure(relative)):
                 result['artifacts'].append({'name':relative,'url':'/api/evaluation/artifact?'+urlencode({'id':jid,'file':relative})})
     log=folder/'console.log'
     if log.exists():
@@ -130,13 +141,14 @@ def create(server, body):
     config=json_read(EVAL/'config.json')
     for key,default,lo,hi in [('workers',config['workers'],1,128),('repeats',config['repeats'],1,10),('retries',config['retries'],0,3),('timeout_seconds',config['timeout_seconds'],30,7200)]:
         config[key]=profile_batch.integer(body,key,default,lo,hi)
+    config['evaluation_area']=profile_batch.integer(body,'evaluation_area',(4 if config.get('evaluation_area')=='core' else config.get('evaluation_area',1)),1,4)
     prepare=body.get('prepare_only',False)
     if type(prepare) is not bool: raise ValueError('준비 실행 여부를 확인하세요.')
     limit=body.get('max_profiles')
     if limit is not None: limit=profile_batch.integer(body,'max_profiles',1,1)
     jid=job_ids.reserve(EVAL/'web_jobs')
-    # Reserve the result name too; run.py creates it once preparation begins.
-    result_id='web_'+jid
+    # Atomically reserve the same KST/area result name used by CLI and local runs.
+    result_id=reserve_result(config['evaluation_area'])
     config.update(clients=[],counselors=[])
     json_write(path(jid)/'config.json',config)
     command=[python(),str(EVAL/'run.py'),'--config',str(path(jid)/'config.json'),'--output-dir',str(EVAL/'results'/result_id)]
@@ -146,7 +158,7 @@ def create(server, body):
     if prepare: command+=['--prepare-only']
     job={'id':jid,'created_at':datetime.now(timezone.utc).isoformat(),'result_id':result_id,'selection':body.get('selection','latest'),
          'batches':rows,'config':config,'prepare_only':prepare,'max_profiles':limit,'cwd':str(EVAL),
-         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*4*config['repeats'],'command':command}
+         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
     return launch(job)
 
 
@@ -181,7 +193,7 @@ def handle_get(handler):
             elif parts.path.endswith('/job'): result=read(args.get('id',[''])[0])
             elif parts.path.endswith('/artifact'):
                 jid=args.get('id',[''])[0];name=args.get('file',[''])[0]
-                if name not in ARTIFACTS and not re.fullmatch(r'figures/[a-z_]+\.png',name): raise ValueError('허용되지 않은 결과 파일입니다.')
+                if name not in ARTIFACTS and not allowed_figure(name): raise ValueError('허용되지 않은 결과 파일입니다.')
                 job=json_read(path(jid)/'job.json');base=(EVAL/'results'/job['result_id']).resolve();target=(base/name).resolve()
                 if not target.is_relative_to(base): raise ValueError('결과 파일 경로를 확인하세요.')
                 raw=target.read_bytes();mime='image/png' if name.endswith('.png') else 'text/plain; charset=utf-8'

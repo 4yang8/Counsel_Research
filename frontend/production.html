@@ -18,10 +18,10 @@
 <label class="check"><input id="memory" type="checkbox" checked>Q3inner_memory · 누적 내면 유지</label>
 <label class="check"><input id="no-memory" type="checkbox" checked>inner_memory_no · 과거 내면 미제공</label></fieldset>
 <label>대화당 내담자 턴 수<input id="turns" type="number" value="20" min="1" max="200"><small>상담사 질문 + 내담자 답변이 1턴입니다.</small></label>
-<label>전체 조합의 동시생성 수<input id="concurrency" type="number" value="100" min="1" step="1"><small>동시에 진행하는 프로필 흐름의 전체 상한입니다. 각 흐름 안에서는 공통 구간과 두 분기를 순서대로 생성합니다. 보조 에이전트 호출은 별도입니다.</small></label>
+<label>전체 조합의 동시생성 수<input id="concurrency" type="number" value="100" min="1" step="1"><small>동시에 진행하는 세션의 전체 상한입니다. 공통 구간이 끝나면 제공·미제공 분기를 각각 등록해 한도 안에서 병렬 생성합니다. 보조 에이전트 호출은 별도입니다.</small></label>
 <label>실패한 발화의 자동 재시도 횟수<input id="retries" type="number" value="3" min="0" max="3"></label>
-<label>생성 모델 서버<select id="endpoint-mode"><option value="current">현재 값</option><option value="lan">http://192.168.0.n:8002/v1</option></select><input id="endpoint" type="text" aria-label="생성 모델 서버 주소"><input id="endpoint-octet" type="number" min="0" max="255" step="1" placeholder="n (0~255)" aria-label="192.168.0.n의 n" hidden><small id="endpoint-preview"></small></label><label>생성 모델<select id="model"></select></label>
-<label hidden>상담사 버전<select id="counselor"></select></label><label id="intervention-setting" hidden>상담사 개입 조건<select id="intervention"></select></label><label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.1"></label>
+<label>생성 모델<select id="model"></select></label>
+<label hidden>상담사 버전<select id="counselor"></select></label><label id="intervention-setting" hidden>상담사 개입 조건<select id="intervention"></select></label><div class="wide"><div id="model-server-list"></div><small>+ 버튼으로 서버를 추가하세요. 로컬 외에는 주소의 n과 동시 처리 수만 입력합니다.</small></div><label>Temperature<input id="temperature" type="number" min="0" max="2" step="0.1"></label>
 <label>Max tokens<input id="max-tokens" type="number" min="128" max="131072"></label>
 <label>Seed · 비우면 미지정<input id="seed" type="number" min="0" step="1"><small>지정 시 모든 대화에 같은 값이 적용됩니다.</small></label>
 <label>모델 Thinking<select id="thinking"><option value="default">서버 기본값</option><option value="on">켜기</option><option value="off">끄기</option></select></label>
@@ -37,4 +37,13 @@
 <label>처리 종료 대화 <span id="job-progress-text">0 / 0</span><progress id="job-progress" max="100" value="0"></progress></label>
 <p><small>처리 종료에는 오류·중단도 포함됩니다. 생성 완료 턴과 성공 대화 수를 함께 확인하세요. 창을 닫아도 서버에서 계속 진행됩니다.</small></p>
 <p id="output"></p><div class="table-wrap"><table><thead><tr><th>배치명</th><th>내담자 × 상담사</th><th>턴</th><th>상태</th><th>진행 단계 / 오류</th><th>결과</th></tr></thead><tbody id="rows"></tbody></table></div>
-</section></main><dialog id="detail"><button id="close-detail" type="button">닫기</button><h2 id="detail-title">대화와 내면 기록</h2><div id="detail-body"></div></dialog></body></html>
+</section><section id="execution-panel" hidden><h2>현재 작업의 전체 동시생성 수</h2>
+<div class="actions"><label>최대 동시생성 수<input id="execution-limit" type="number" min="1" step="1"></label><button id="apply-concurrency" type="button">동시생성 수 적용</button></div>
+<p id="execution-status" role="status"></p><small>실행 중에도 변경할 수 있습니다. 증가하면 대기 세션을 추가 실행하고, 감소하면 진행 중인 발화 저장을 마친 뒤 새 한도에 맞춥니다. 서버별 동시 처리 수는 별도로 적용됩니다. 입력값은 재개할 때도 적용됩니다.</small></section>
+<section id="routing-panel" hidden><h2>현재 작업의 모델 서버</h2>
+<p>이 목록은 선택한 작업 전체에 적용됩니다. 실행 중 추가·교체하면 이후 호출부터 사용하며, 재개할 때도 이 목록을 적용합니다. 모든 서버가 응답하지 않으면 기록을 보존한 채 자동 재시도합니다.</p>
+<div id="pool-editor"></div>
+<div class="actions"><button id="apply-servers" type="button">서버 목록 적용 · 실행 중 변경 가능</button><button id="reset-servers" type="button">현재 적용 목록 불러오기</button></div>
+<p id="routing-status" role="status"></p><div id="routing-rows" class="table-wrap"></div>
+<small>호출 수는 이 앱에서 처리 중인 요청입니다. 다른 앱의 부하는 포함하지 않습니다. 모델·프롬프트·생성 옵션은 기존 작업 설정을 유지합니다.</small></section>
+</main><dialog id="detail"><button id="close-detail" type="button">닫기</button><h2 id="detail-title">대화와 내면 기록</h2><div id="detail-body"></div></dialog></body></html>

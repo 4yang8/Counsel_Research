@@ -57,6 +57,10 @@ class CompareModel(BaseHTTPRequestHandler):
                          'target_turn': main['rupture_turn'] or main['check_turn'], 'advice': 'ADVICE_' + str(clients)}
             else:
                 value = {**main, 'marker': marker} if 'marker' in properties else main
+            if 'followup_updates' in properties:value['followup_updates']=[]
+            if 'interventions' in properties:
+                value['interventions']=[{'kind':move,'quote':main['utterance']}] if move in ('suggest','interpret','task') else []
+                value['reaction_check']={'kind':move if move in ('check_in','rupture_explore') else 'none','target_turn':main['check_turn'] or main['rupture_turn']}
             delta = {'content': json.dumps(value, ensure_ascii=False), 'reasoning_content': 'COUNSELOR_REASON'}
         elif data.get('structured_outputs'):
             source = json.loads(user)

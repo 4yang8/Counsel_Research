@@ -1,0 +1,13 @@
+{
+  "source_run": "20261113_163306_0a4f26",
+  "workers": 50,
+  "tasks": 352,
+  "calls_with_retries": 434,
+  "summed_task_seconds": 36832.963,
+  "ideal_seconds": 736.65926,
+  "first_standalone_seconds": 34.389,
+  "fifo_simulated_seconds": 947.23,
+  "actual_before_collection_seconds": 990.742825,
+  "unexplained_overhead_seconds": 43.51282500000002,
+  "note": "Task duration includes retry time. FIFO simulation assumes measured durations remain fixed and 50 worker slots. Not an inference-server capacity benchmark."
+}

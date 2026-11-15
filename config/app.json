@@ -5,7 +5,7 @@
   "model": "Qwen/Qwen3.8-Flash-Next-FP8",
   "api_key_env": "VLLM_API_KEY",
   "timeout_seconds": 180,
-  "inspect_prompt": true,
+  "inspect_prompt": false,
   "inspection_timeout_seconds": 10,
   "system_prompt": "주어진 툴을 적절히 활용하세요.",
   "system_role_mode": "system",

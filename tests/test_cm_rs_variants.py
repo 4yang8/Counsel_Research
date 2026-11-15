@@ -1,5 +1,6 @@
 """Closed-loop mock-server tests for distinct pipelines and private-input isolation."""
 import copy
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import threading
@@ -32,6 +33,9 @@ def sample(s):
 
 class VariantModel(BaseHTTPRequestHandler):
     requests=[];lock=threading.Lock();fail_review=False
+    bad_reaction=None;reaction_attempts=0
+    bad_inner=False;inner_attempts=0
+    fail_item_update_turn=0
     def log_message(self,*args):pass
     def do_POST(self):
         request=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -79,16 +83,105 @@ class VariantModel(BaseHTTPRequestHandler):
             if 'current_inner' in source:
                 value={'updates':[{'origin_turn':source['current_turn'],'current_meaning':f'STATE_SECRET_T{source["current_turn"]}',
                                    'disclosure':'withheld','evidence_turns':[source['current_turn']],'change_reason':'현재 근거'}]}
+                if 'new_events' in props:
+                    new=value['updates'][0]
+                    new.update(focus_kind='counselor_reaction',event_focus='이번 상담사 제안에 대한 반응',
+                               remaining_concern='우려',disclosed_content='없음')
+                    value={'updates':[], 'new_events':[new]}
             elif source.get('events'):
                 value={'updates':[{'event_turn':source['events'][0]['event_turn'],'status':'unconfirmed','public_response':PUBLIC,
                                    'unresolved':'수용 정도','evidence':[{'turn':latest,'role':'client','quote':PUBLIC}]}]}
+        if 'experience_links' in props:
+            known={r['turn'] for r in source.get('private_turns',[])}|{e['origin_turn'] for e in source.get('event_state',[])}
+            known|={i['origin_turn'] for i in source.get('item_candidates',[])}
+            value['experience_links']=[{'origin_turn':t,'status':'maintained','reason':'현재 공개 근거','influence':'이번 반응과 연결',
+                                       'evidence_turns':[turn]} for t in sorted(known)]
+            if 'experience_review' in props:
+                value['experience_review']=[{'origin_turn':t,'relevance':'related'} for t in sorted(known)]
+        if 'priority' in props:
+            events=source.get('events',[])
+            value={'priority':'followup' if events else 'new_work','event_turn':events[0]['event_turn'] if events else 0,
+                   'reason':'공개 사건 후속 처리','next_focus':'남은 반응'}
+        if 'selection_reason' in props:
+            value['selection_reason']={'selected':'checking' if latest>=2 else 'intervention','reason':'현재 요청','deferred_reason':'다음 기회'}
+            if 'mode' in props['selection_reason']['properties']:
+                value['selection_reason'].update(mode='direct',modification_reason='')
+        if 'updates' in props and 'previous_events' in source and 'current_inner' not in source:
+            prior=source.get('previous_events',[]);records=source.get('private_turns',[])
+            ids={e['origin_turn'] for e in prior}|{r['turn'] for r in records}
+            revised='remaining_concern' in props['updates']['items']['properties']
+            if revised:ids={e['origin_turn'] for e in prior}
+            value={'updates':[{'origin_turn':t,'current_meaning':f'REFRESHED_SECRET_T{t}',
+                               'evidence_turns':[source['current_turn']],'change_reason':'최신 공개 상호작용'} for t in sorted(ids)]}
+            if revised:
+                for u in value['updates']:u['remaining_concern']='우려'
         if 'appraisal' in value:value['appraisal']['interpretation']=f'SECRET_T{turn}'
-        if 'private_position' in value:value['private_position']['withheld_content']=f'SECRET_T{turn}_WITHHELD'
+        if 'private_position' in value:
+            pp=value['private_position']
+            if 'withheld_groups' in pp:pp['withheld_groups']['counselor_reaction']=f'SECRET_T{turn}_WITHHELD'
+            else:pp['withheld_content']=f'SECRET_T{turn}_WITHHELD'
         if 'utterance' in props and 'move' not in props:value={'utterance':PUBLIC}
         if name=='read_private_turns':value={'turns':[latest]}
         if name=='read_public_turns':value={'turns':[1]}
         if name=='update_event':value={'event_turn':2,'status':'unconfirmed','public_response':PUBLIC,'unresolved':'수용 정도',
                                       'evidence':[{'turn':latest,'role':'client','quote':PUBLIC}]}
+        if 'actual_wish' in props and 'experience_links' in props:
+            with self.lock:
+                type(self).reaction_attempts+=1
+                corrupt=self.bad_reaction=='always' or self.bad_reaction=='once' and self.reaction_attempts==1
+            if corrupt:
+                value['experience_links']=[{'origin_turn':999,'status':'maintained','reason':'잘못된 프로필 번호',
+                                           'influence':'오류','evidence_turns':[turn]}]
+        if 'private_position' in props and 'experience_links' in props:
+            with self.lock:
+                type(self).inner_attempts+=1
+                corrupt=self.bad_inner and self.inner_attempts==1
+            if corrupt:value['experience_links']=[{'origin_turn':999,'status':'maintained','reason':'오류',
+                                                   'influence':'오류','evidence_turns':[turn]}]
+        if 'candidates' in props and 'private_items' in source:
+            value={'candidates':[{'item_id':i['item_id'],'reason':'현재 질문과 관련'} for i in source['private_items'][:3]]}
+        if 'item_decisions' in props:
+            value['item_decisions']=[{'item_id':i['item_id'],'decision':('disclose','withhold','defer')[n%3],
+                                      'reason':'현재 공개 맥락의 근거'} for n,i in enumerate(source['item_candidates'])]
+        if 'new_items' in props:
+            value={'observations':[{'item_id':i['item_id'],'extent':'none','disclosed_content':'없음','evidence':'없음'}
+                                    for i in source['item_candidates']],
+                   'new_items':[] if source['private_items'] else [
+                       {'source_group':'counselor_reaction','content':f'ITEM_SECRET_T{turn}_{suffix}',
+                        'withholding_reason':'평가 걱정'} for suffix in ('A','B','C')]}
+            if self.fail_item_update_turn==turn:value={'invalid':True}
+        # New counselor contract: realistic public-only notes for the mock protocol.
+        if 'interventions' in props:
+            value['interventions']=[{'kind':value['move'],'quote':value['utterance']}] if value['move'] in ('suggest','interpret','task') else []
+            value['reaction_check']={'kind':value['move'] if value['move'] in ('check_in','rupture_explore') else 'none',
+                                     'target_turn':value['check_turn'] or value['rupture_turn']}
+        if 'response_assessment' in props:
+            value['response_assessment']={'event_turn':2 if latest>=2 else 0,'response_present':latest>=2,
+                'meaning_sufficient':False,'confirmed_response':'공개 반응','unconfirmed_parts':['수용 정도'] if latest>=2 else []}
+        if 'question_id' in props and 'priority' in props:
+            events=source.get('events',[])
+            value['question_id']=events[0]['question_items'][0]['question_id'] if events else ''
+            value['method']='clarify' if events else 'new_work'
+        if 'open_question' in props:
+            events=source.get('events',[])
+            value['open_question']=events[0]['open_questions'][0] if events else ''
+            value['method']='clarify' if events else 'new_work'
+        if 'correction' in props and 'decision' in props:
+            value={'decision':'revise','reason':'선택한 미확인점 연결 필요','correction':'선택한 반응을 명료화하세요.'}
+            if self.fail_review:value={'invalid':True}
+        if ('updates' in props and 'confirmed_response' in props['updates']['items'].get('properties',{})) or 'confirmed_response' in props:
+            events=source.get('events',source.get('recent_interventions',[]))
+            required=source.get('required_update_turns',[])
+            done={json.loads(c['function']['arguments'])['event_turn'] for m in request['messages'] for c in m.get('tool_calls',[]) if c['function']['name']=='update_event'}
+            e=next((e for e in events if e['event_turn'] in set(required)-done),events[0] if events else None)
+            update={'event_turn':e['event_turn'],'status':'answered','public_response':PUBLIC,'confirmed_response':PUBLIC,
+                'open_questions':e['open_questions'],'related_topics':[],'closed_questions':[],
+                'next_action':'clarify','evidence':[{'turn':latest,'role':'client','quote':PUBLIC}]} if e else None
+            update_props=props['updates']['items']['properties'] if 'updates' in props else props
+            if update and 'question_updates' in update_props:
+                del update['open_questions'];del update['closed_questions']
+                update.update(question_updates=[],question_closures=[],new_questions=[])
+            value={'updates':[update] if update else []} if 'updates' in props else update
         if name:
             delta={'tool_calls':[{'index':0,'id':'call_'+uuid.uuid4().hex,'type':'function','function':{'name':name,'arguments':json.dumps(value,ensure_ascii=False)}}]}
             finish='tool_calls'
@@ -103,6 +196,9 @@ class VariantModel(BaseHTTPRequestHandler):
 class VariantPipelineTests(unittest.TestCase):
     def setUp(self):
         VariantModel.requests=[];VariantModel.fail_review=False
+        VariantModel.bad_reaction=None;VariantModel.reaction_attempts=0
+        VariantModel.bad_inner=False;VariantModel.inner_attempts=0
+        VariantModel.fail_item_update_turn=0
         self.server,self.model,self.temp=fixture(model_handler=VariantModel)
     def tearDown(self):
         for worker in self.server.batch_workers.values():
@@ -145,18 +241,168 @@ class VariantPipelineTests(unittest.TestCase):
                             for t in (1,2):self.assertNotIn(f'SECRET_T{t}',text)
                     else:self.assertTrue(rec['memory_input'])
                 stages=[r['stage'] for r in provided['records'][-1]['model_requests']]
-                expected={'Q3cm_split':['reaction','expression'],'Q3cm_temporal':['temporal'],'Q3cm_state':['state'],
+                expected={'Q3cm_split':['reaction','expression'],'Q3cm_temporal':['temporal'],'Q3cm_state':['refresh','state'],'Q3cm_strict':['refresh','reaction','expression','state'],
+                          'Q3cm_strict_compact':['refresh','reaction','expression','state'],
                           'Q3cm_review':['review','revision'],'Q3cm_full':['temporal','reaction','expression','review','revision','state']}
                 for s in expected.get(version,[]):self.assertIn(s,stages)
-                if version in ('Q3cm_split','Q3cm_full'):
+                if version in ('Q3cm_split','Q3cm_full','Q3cm_strict','Q3cm_strict_compact'):
                     trace={s['stage']:s for s in provided['records'][-1]['pipeline']['stages']}
                     rec=provided['records'][-1]
                     self.assertEqual(rec['inner']['appraisal'],trace['reaction']['output']['appraisal'])
                     self.assertEqual(rec['inner']['private_position']['actual_wish'],trace['reaction']['output']['actual_wish'])
-                if version in ('Q3cm_state','Q3cm_full'):
+                if version in ('Q3cm_state','Q3cm_full','Q3cm_strict','Q3cm_strict_compact'):
                     state=load({'_storage_dir':withheld['session']['client_storage_dir']},version,withheld['session']['session_id'])
                     self.assertEqual({e['origin_turn'] for e in state['event_state']},{1,2,3})
+                if version in ('Q3cm_state','Q3cm_strict','Q3cm_strict_compact'):
+                    rec=provided['records'][-1]
+                    trace={s['stage']:s for s in provided['records'][-1]['pipeline']['stages']}
+                    main='inner' if version=='Q3cm_state' else 'reaction'
+                    self.assertLess(stages.index('refresh'),stages.index(main))
+                    self.assertIn('REFRESHED_SECRET_T',json.dumps(trace[main]['input']['event_state']))
+                    self.assertNotIn('event_state',trace['refresh']['input'])
+                    self.assertEqual(rec['state_input'],trace[main]['input']['event_state'])
+                    self.assertLess(stages.index('utterance'),stages.index('state'))
+                if version in ('Q3cm','Q3cm_split','Q3cm_state','Q3cm_strict','Q3cm_strict_compact'):
+                    self.assertTrue(provided['records'][-1]['inner']['experience_links'])
+                    self.assertEqual(withheld['records'][-1]['inner']['experience_links'],[])
                 if version=='Q3cm_tools':self.assertTrue(withheld['records'][-1]['retrievals'])
+
+    def test_compact_strict_keeps_review_and_only_one_expression_reason(self):
+        job=self.job('Q3cm_strict_compact')
+        self.assertEqual(job['status'],'completed',job['rows'])
+        for branch,count in [('provided',7),('withheld',6)]:
+            data=self.detail(job,branch);rec=data['records'][-1]
+            self.assertEqual(rec['pipeline']['version'],'Q3cm_strict_compact')
+            self.assertEqual(rec['pipeline']['llm_calls'],count)
+            trace={s['stage']:s for s in rec['pipeline']['stages']}
+            output=trace['expression']['output']
+            self.assertNotIn('expression_basis',output)
+            self.assertEqual(rec['inner']['response_plan']['reason'],output['response_plan']['reason'])
+            self.assertNotIn('표현 선택 근거:',rec['inner']['response_plan']['reason'])
+            review=rec['inner']['experience_review']
+            self.assertEqual({r['origin_turn'] for r in review},set(trace['reaction']['input']['allowed_memory_turns']))
+            self.assertIn('withheld_content',rec['inner']['private_position'])
+            self.assertIn('withholding_reason',rec['inner']['private_position'])
+            for stage in ('reaction','expression','refresh','state'):
+                self.assertIn(stage,data['session']['settings']['cm_prompts'])
+
+    def test_item_versions_route_count_and_gate_history(self):
+        for version in ('Q3cm_strict_items','Q3cm_strict_compact_items'):
+            with self.subTest(version=version):
+                job=self.job(version)
+                self.assertEqual(job['status'],'completed',job['rows'])
+                for branch,count in [('provided',9),('withheld',7)]:
+                    data=self.detail(job,branch);session=data['session'];rec=data['records'][-1]
+                    saved=load({'_storage_dir':session['client_storage_dir']},version,session['session_id'])
+                    self.assertEqual(rec['pipeline']['llm_calls'],count)
+                    self.assertEqual(saved['private_items'][1]['withhold_count'],2 if branch=='provided' else 0)
+                    self.assertEqual(saved['private_items'][2]['defer_count'],2 if branch=='provided' else 0)
+                    self.assertEqual(saved['private_items'][0]['status'],'withheld')  # disclose plan != actual speech
+                    stages={s['stage']:s for s in rec['pipeline']['stages']}
+                    expression=stages['expression']['output']
+                    self.assertEqual('expression_basis' in expression,version=='Q3cm_strict_items')
+                    if branch=='withheld':
+                        self.assertEqual(rec['item_input'],[])
+                        self.assertEqual(rec['inner']['item_decisions'],[])
+                        self.assertNotIn('item_route',stages)
+                        text=json.dumps(rec['model_requests'])
+                        for t in (1,2):self.assertNotIn(f'ITEM_SECRET_T{t}',text)
+                    else:
+                        self.assertEqual(len(rec['inner']['item_decisions']),3)
+                        self.assertEqual(saved['private_items'][0]['review_count'],2)
+                    for stage in ('item_route','item_update'):
+                        self.assertIn(stage,session['settings']['cm_prompts'])
+
+    def test_item_update_failure_and_resume_do_not_double_count(self):
+        VariantModel.fail_item_update_turn=3
+        job=self.job('Q3cm_strict_items')
+        self.assertEqual(job['status'],'failed')
+        def saved_provided():
+            data=self.detail(job,'provided');s=data['session']
+            return load({'_storage_dir':s['client_storage_dir']},s['client_version'],s['session_id'])
+        saved=saved_provided()
+        self.assertEqual(len(saved['records']),2)
+        self.assertEqual(saved['private_items'][1]['withhold_count'],1)
+        VariantModel.fail_item_update_turn=0
+        post(self.server,'/api/profile_batch/start',{'id':job['id']})
+        deadline=time.monotonic()+60
+        while time.monotonic()<deadline:
+            job=self.get('/api/profile_batch/job?id='+job['id'])
+            if job['status'] not in ('running','stopping'):break
+            time.sleep(.03)
+        self.assertEqual(job['status'],'completed',job['rows'])
+        saved=saved_provided()
+        self.assertEqual(len(saved['records']),3)
+        self.assertEqual(saved['private_items'][1]['withhold_count'],2)
+
+    def test_old_frozen_cm_versions_keep_legacy_pipeline(self):
+        from client.memory_access.runtime import RUNTIMES
+        for version in ('Q3cm','Q3cm_state'):
+            runtime=RUNTIMES[version];spec=runtime.specification()
+            spec['system_prompt']=spec['system_prompt'].replace('process_revision: 20261113','legacy_revision')
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(runtime,'specification',return_value=spec))
+                if version=='Q3cm_state':
+                    stack.enter_context(patch('client.memory_access.cm_runtime.bundle',return_value={'state':'이전 상태 갱신 지침'}))
+                job=self.job(version)
+            self.assertEqual(job['status'],'completed',job['rows'])
+            rec=self.detail(job,'provided')['records'][-1]
+            self.assertNotIn('experience_links',rec['inner'])
+            self.assertNotIn('refresh',[r['stage'] for r in rec['model_requests']])
+            # The fixed session prompt, not newly edited files, controls another turn.
+            row=next(r for r in job['rows'] if r['branch']=='provided')
+            session=self.detail(job,'provided')['session']
+            self.assertNotIn('process_revision: 20261113',session['settings']['system_prompt'])
+
+    def test_reaction_is_repaired_before_expression(self):
+        VariantModel.bad_reaction='once'
+        job=self.job('Q3cm_split')
+        self.assertEqual(job['status'],'completed',job['rows'])
+        rec=self.detail(job,'provided')['records'][0]
+        stages=[r['stage'] for r in rec['model_requests']]
+        self.assertEqual(stages.count('reaction'),2)
+        self.assertLess([i for i,s in enumerate(stages) if s=='reaction'][-1],stages.index('expression'))
+        repaired=next(r for r in rec['model_requests'] if r['stage']=='reaction' and r['attempt']==1)
+        data=json.loads(next(m['content'] for m in repaired['payload']['messages'] if m['role']=='user'))
+        self.assertEqual(data['allowed_memory_turns'],[])
+        self.assertIn('validation_feedback',data)
+        self.assertIn('reaction_repair_1',rec['agent_usage'])
+        self.assertEqual(rec['inner']['experience_links'],[])
+
+    def test_persistent_invalid_reaction_never_reaches_expression_or_commit(self):
+        VariantModel.bad_reaction='always'
+        job=self.job('Q3cm_split')
+        self.assertEqual(job['status'],'failed')
+        self.assertEqual(VariantModel.reaction_attempts,2)
+        tools=[t['function']['name'] for r in VariantModel.requests for t in r.get('tools',[])]
+        self.assertNotIn('choose_client_expression',tools)
+        self.assertNotIn('commit_client_utterance',tools)
+        row=next(r for r in job['rows'] if r['branch']=='common')
+        detail=self.get('/api/profile_batch/detail?id='+job['id']+'&session_id='+row['session_id'])
+        self.assertEqual(detail['records'],[])
+
+    def test_tool_validation_retries_without_hidden_extra_request(self):
+        VariantModel.bad_inner=True
+        job=self.job('Q3cm')
+        self.assertEqual(job['status'],'completed',job['rows'])
+        rec=self.detail(job,'provided')['records'][0]
+        self.assertEqual([r['stage'] for r in rec['model_requests']],['trait_router','inner','inner','utterance'])
+        self.assertEqual(rec['agent_usage']['inner']['total_tokens'],15)
+        self.assertEqual(rec['agent_usage']['inner_repair_1']['total_tokens'],15)
+        self.assertEqual(rec['metrics']['llm_usage']['total_tokens'],60)
+        for request in VariantModel.requests:
+            self.assertNotEqual(request.get('tool_choice'),'none')
+
+    def test_previous_revision_keeps_its_schema(self):
+        from client.memory_access.runtime import RUNTIMES
+        for version in ('Q3cm','Q3cm_split','Q3cm_state','Q3cm_strict'):
+            runtime=RUNTIMES[version];spec=runtime.specification()
+            spec['system_prompt']=spec['system_prompt'].replace('20261113_v2','20261113')
+            with patch.object(runtime,'specification',return_value=spec):job=self.job(version)
+            self.assertEqual(job['status'],'completed',job['rows'])
+            rec=self.detail(job,'provided')['records'][-1]
+            self.assertEqual(rec['process_revision'],'20261113')
+            self.assertNotIn('withheld_groups',rec['inner']['private_position'])
 
     def test_legacy_cm_full_still_runs_with_original_identity(self):
         job=self.job('cm_full')
@@ -192,10 +438,46 @@ class VariantPipelineTests(unittest.TestCase):
                     self.assertIn('revision',names)
                     review=next(s for s in stages if s.get('stage')=='review')
                     self.assertNotIn('pipeline',json.dumps(review['input']['recent_actions']))
+                if version in ('P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_followup'):
+                    self.assertEqual(row['process_revision'],'20261115')
+                    self.assertIn('followup_updates',row)
+                if version=='P3rs_dual':self.assertEqual(row['selection_reason']['selected'],'checking')
+                if version=='P3rs_followup':
+                    self.assertIn('followup',names)
+                    self.assertIn('focus_review',names)
+                    self.assertIn('revision',names)
+                    self.assertFalse(row['focus_review']['revision_rechecked'])
+                    self.assertEqual(row['followup_plan']['priority'],'followup')
+                    self.assertNotIn(row['move'],('suggest','interpret','task'))
                 if version=='P3rs_tools':
                     self.assertGreater(row['pipeline']['tool_calls'],1)
                     self.assertIn('update_event',[s.get('name') for s in stages])
                 self.assertEqual(session['settings']['rs_prompt_bundle'],session['counselor_checkpoint']['prompt_bundle'])
+
+    def test_previous_counselor_revision_runs_without_new_stage_or_fields(self):
+        from counselor.rs_variants.runtime import RUNTIMES, bundle
+        for version in ('P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_followup'):
+            with self.subTest(version=version):
+                runtime=RUNTIMES[version];spec=runtime.specification()
+                spec['system_prompt']=spec['system_prompt'].replace('20261114','20261113')
+                old=bundle(version);old['system']=spec['system_prompt'];old.pop('focus_review',None)
+                with patch.object(runtime,'specification',return_value=spec), patch('counselor.rs_variants.runtime.bundle',return_value=old):
+                    job=self.job('Q3cm',version)
+                self.assertEqual(job['status'],'completed',job['rows'])
+                row=self.detail(job,'provided')['session']['counselor_checkpoint']['records'][-1]
+                self.assertEqual(row['process_revision'],'20261113')
+                self.assertNotIn('reaction_check',row)
+                self.assertNotIn('focus_review',[s.get('stage') for s in row['pipeline']['stages']])
+
+    def test_followup_review_failure_does_not_publish_draft(self):
+        VariantModel.fail_review=True
+        job=self.job('Q3cm','P3rs_followup')
+        self.assertEqual(job['status'],'failed')
+        row=next(r for r in job['rows'] if r['branch']=='common')
+        detail=self.get('/api/profile_batch/detail?id='+job['id']+'&session_id='+row['session_id'])
+        # Default opening is seeded; no model-generated counselor turn is committed.
+        self.assertEqual(sum(m['role']=='counselor' for m in detail['session']['public_dialogue']),1)
+        self.assertFalse((detail['session'].get('counselor_checkpoint') or {}).get('records'))
 
     def test_failed_review_does_not_commit_a_draft(self):
         VariantModel.fail_review=True
@@ -239,6 +521,32 @@ class VariantStateTests(unittest.TestCase):
         parsed={'move':'check_in','check_turn':1,'rupture_turn':0,'utterance':'어땠나요?'}
         self.assertEqual(commit_ledger(events,parsed,2)[0]['status'],'asked')
         self.assertEqual(events[0]['status'],'unconfirmed')
+
+    def test_experience_links_cannot_invent_or_skip_strict_origins(self):
+        from client.memory_access.cm_runtime import validate_links
+        link={'origin_turn':1,'status':'maintained','reason':'근거','influence':'영향','evidence_turns':[2]}
+        validate_links([link],{1},2,True)
+        with self.assertRaises(ValueError):validate_links([link],set(),2)
+        with self.assertRaises(ValueError):validate_links([],{1},2,True)
+        with self.assertRaises(ValueError):validate_links([link,link],{1},2)
+        validate_links([],set(),2,True)
+
+    def test_question_keeps_event_until_actual_public_reply(self):
+        from counselor.rs_variants import followup
+        public=[{'role':'counselor','content':'제안'},{'role':'client','content':'네'}]
+        parsed={'move':'check_in','check_turn':1,'rupture_turn':0,'utterance':'어떻게 들렸나요?','followup_updates':[]}
+        events=followup.finish([],parsed,public)
+        self.assertEqual(events[0]['last_question_turn'],2)
+        self.assertEqual(events[0]['status'],'asked')
+        update={'event_turn':1,'status':'answered','public_response':'네','unresolved':'아직 모름',
+                'evidence':[{'turn':1,'role':'client','quote':'네'}]}
+        with self.assertRaises(ValueError):followup.apply_updates(events,[update],public)
+        public += [{'role':'counselor','content':'어떻게 들렸나요?'},{'role':'client','content':'좀 부담됐어요'}]
+        update.update(public_response='부담',evidence=[{'turn':2,'role':'client','quote':'부담됐어요'}])
+        result=followup.apply_updates(events,[update],public)
+        self.assertEqual(result[0]['status'],'answered')
+        self.assertEqual(followup.summary(result)[0]['unresolved'],'아직 모름')
+        self.assertEqual(events[0]['status'],'asked')
 
     def test_freeze_does_not_reload_changed_aux_prompts(self):
         request={'counselor_version':'P3rs_full'};freeze(request)

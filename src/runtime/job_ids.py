@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-PATTERN = r'[0-9]{4}_[0-9]{6}(?:_[0-9]{2,})?'
+PATTERN = r'[0-9]{4}_[0-9]{6}(?:_[0-9]{2,})?(?:__[0-9]{2,})?'
 
 
 def valid(value):

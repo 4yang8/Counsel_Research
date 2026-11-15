@@ -1,0 +1,33 @@
+{
+  "time": 1794481250.8032794,
+  "phase": "after_stop",
+  "cpu": {
+    "user": 13.90625,
+    "nice": 0.0,
+    "system": 0.375,
+    "idle": 78.375,
+    "iowait": 0.0,
+    "irq": 0.0,
+    "softirq": 0.03125,
+    "steal": 0.0,
+    "guest": 0.0,
+    "guest_nice": 0.0
+  },
+  "available_gib": 396.34850311279297,
+  "tracked_cpu_cores": 0.0,
+  "rss_gib": 0.0,
+  "codex": 0,
+  "blocked": {},
+  "gpu": {
+    "0": {
+      "time": 1794481249.9326982,
+      "fields": [
+        "0",
+        "GPU-1c468678-dfe8-e2bc-0ae4-677fdd463914",
+        "0",
+        "1",
+        "24576"
+      ]
+    }
+  }
+}

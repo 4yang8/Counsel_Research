@@ -84,6 +84,11 @@ def build_payload(config, body, tools=None, preview=False):
 
 
 def upstream(config, path, payload=None, timeout=None):
+    from runtime.model_servers import routed
+    return routed(config, path, payload, timeout, _upstream)
+
+
+def _upstream(config, path, payload=None, timeout=None):
     headers = {"Content-Type": "application/json"}
     key = os.environ.get(config.get("api_key_env", "VLLM_API_KEY"), "")
     if key:

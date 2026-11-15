@@ -1,0 +1,69 @@
+[
+  {
+    "pid": 3866916,
+    "ppid": 3865989,
+    "name": "codex",
+    "first_arguments": [
+      "/home2/sjyang114/.vscode-server/extensions/openai.chatgpt-26.928.31416-linux-x64/bin/linux-x86_64/codex",
+      "-c",
+      "features.code_mode_host=true"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114"
+  },
+  {
+    "pid": 3930563,
+    "ppid": 1,
+    "name": "codex",
+    "first_arguments": [
+      "/home2/sjyang114/.codex/packages/app-server-daemon/releases/0.167.2-x86_64-unknown-linux-musl/bin/codex",
+      "app-server",
+      "daemon"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114/Counsel_Research_dynamic_client_new"
+  },
+  {
+    "pid": 3956586,
+    "ppid": 3907880,
+    "name": "codex",
+    "first_arguments": [
+      "codex",
+      "resume"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114/Counsel_Research_dynamic_client_new"
+  },
+  {
+    "pid": 3980525,
+    "ppid": 3930563,
+    "name": "codex",
+    "first_arguments": [
+      "/home2/sjyang114/.codex/packages/app-server-daemon/releases/0.167.2-x86_64-unknown-linux-musl/bin/codex",
+      "app-server",
+      "--remote-control"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114/Counsel_Research_dynamic_client_new"
+  },
+  {
+    "pid": 4027219,
+    "ppid": 3980525,
+    "name": "codex-code-mode-host",
+    "first_arguments": [
+      "/home2/sjyang114/.codex/packages/app-server-daemon/releases/0.167.2-x86_64-unknown-linux-musl/bin/codex-code-mode-host"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114/Counsel_Research_dynamic_client_new"
+  },
+  {
+    "pid": 4180239,
+    "ppid": 4169870,
+    "name": "codex",
+    "first_arguments": [
+      "codex"
+    ],
+    "evaluation_schema_argument": false,
+    "cwd": "/home2/sjyang114"
+  }
+]

@@ -8,7 +8,8 @@ COMPARE_MODES = ('provided', 'withheld')
 # Same fork design; the inner record also holds the client's stance toward the counselor's latest utterance.
 COMPARE_STANCE_VERSION = 'Q3compare_memory_private_position'
 LEGACY_CM_VERSIONS = ('cm', 'cm_split', 'cm_temporal', 'cm_state', 'cm_tools', 'cm_review', 'cm_full')
-CM_VERSIONS = tuple('Q3'+v for v in LEGACY_CM_VERSIONS)
+CM_VERSIONS = (*('Q3'+v for v in LEGACY_CM_VERSIONS), 'Q3cm_strict', 'Q3cm_strict_compact',
+               'Q3cm_strict_items', 'Q3cm_strict_compact_items')
 ALL_CM_VERSIONS = (*CM_VERSIONS, *LEGACY_CM_VERSIONS)
 COMPARE_VERSIONS = (COMPARE_VERSION, COMPARE_STANCE_VERSION, *ALL_CM_VERSIONS)
 INNER_VERSIONS = (*PAIR_VERSIONS, *COMPARE_VERSIONS)

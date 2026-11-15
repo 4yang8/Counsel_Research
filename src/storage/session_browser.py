@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlsplit
 from storage.event_journal import read_events
+from storage import batch_store
 from project_paths import historical_storage_root
 from client.memory_access import ALL_CM_VERSIONS
 
@@ -27,6 +28,19 @@ def discover(server):
         roots = [Path(server.storage_dir), *(Path(p) for p in sorted(server.storage_roots)
                                             if Path(p) != Path(server.storage_dir))]
     for root in roots:
+        for path in (root/'batches').glob('*/*/*.json'):
+            try:
+                doc=read(path)
+                if doc.get('schema')!=batch_store.SCHEMA:continue
+                data=doc['session'];sid=data['session_id'];key=key_for(root,'paired',sid)
+                locations[key]=(root,'paired',sid)
+                batch_store.register(server,sid,path)
+                count=len(data.get('steps',[]))+doc.get('common_prefix',{}).get('lengths',{}).get('session.steps',0)
+                rows.append({'key':key,'session_id':sid,'kind':'paired','version':data['client_version'],
+                    'model':data.get('connection',{}).get('model',''),
+                    'title':data.get('settings',{}).get('scenario',{}).get('profile',{}).get('profile_id',sid),
+                    'count':count,'modified':path.stat().st_mtime,'storage_dir':str(root)})
+            except (OSError,ValueError,KeyError,TypeError):continue
         for kind in ('paired', 'basic', 'state_summary', 'Q1', 'Q1_s1', 'Q1_s2', 'Q1a', 'Q2', 'Q2a', 'Q2a_variant_context','Q2a_trait_background','Q2a_prefill_test','Q2a_note_select','Q2a_note_retrieve','Q2a_turn_goal','Q2a_agentic_memory','Q2a_agentic_memory_F','Q3','Q3a','Q3b','Q3sk','Q3n','Q3sb','Q3x','Q3p1','Q3p2','Q3p3','Q3p4','Q3p5','Q3p6','Q3cars','Q3patientact','Q3calmit','Q3public','Q3oracle','Q3full','Q3select','Q3ragtool','Q3inner_memory','inner_memory_no','Q3compare_memory','Q3compare_memory_private_position', *ALL_CM_VERSIONS):
             base = root / kind
             if base.is_symlink() or not base.is_dir():

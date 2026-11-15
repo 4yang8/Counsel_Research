@@ -461,8 +461,11 @@ def fixture(experiment_version='basic', prompt_editing=False, model_handler=Mode
                          'src/client/Q1_s2/system.md','src/client/Q1_s2/trait_router.md','src/client/Q1_s2/inner_notes_template.md',
                          *(f'src/counselor/{version}/system.md' for version in ('P1', 'P2', 'P3', 'P3a', 'P3a_s1', 'P3q', 'P3rs', 'P3rs_sub', 'Q3calmit_counsel')),
                          'src/counselor/P3rs_sub/observer.md',
+                         *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict').glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict_compact').glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in ('Q3cm_strict_items','Q3cm_strict_compact_items') for p in (ROOT/'src/client'/v).glob('*.md')),
                          *(str(p.relative_to(ROOT)) for v in ('cm','cm_split','cm_temporal','cm_state','cm_tools','cm_review','cm_full') for name in (v,'Q3'+v) for p in (ROOT/'src/client'/name).glob('*.md')),
-                         *(str(p.relative_to(ROOT)) for v in ('P3rs_sub_gate','P3rs_observe','P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_hypothesis','P3rs_review','P3rs_full') for p in (ROOT/'src/counselor'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in ('P3rs_sub_gate','P3rs_observe','P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_hypothesis','P3rs_review','P3rs_full','P3rs_followup') for p in (ROOT/'src/counselor'/v).glob('*.md')),
                          'src/counselor/P3a/guide_agent.md','src/counselor/P3a_s1/guide_agent.md',
                          'src/counselor/P3a_s1/guide_grounded.md'):
             destination = source / relative

@@ -4,7 +4,8 @@ import json
 import re
 import threading
 from contextlib import nullcontext
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed, wait, FIRST_COMPLETED
+from runtime.adaptive_pool import AdaptivePool
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -20,10 +21,11 @@ from client.memory_access.memory import digest
 from counselor import catalog as counselors
 from counselor.P1.runtime import write
 from runtime import compare_branch
-from runtime import job_ids
+from runtime import job_ids, model_servers, retry_feedback
 from runtime import paired_lab as pairs
 from runtime.cancellation import Cancelled
 from storage.file_manager import generation
+from storage import batch_store
 
 DEFAULT_DIRECTORY = str(PROJECT_ROOT / 'resources/001-100')
 OPENING = '오늘 상담에서 어떤 이야기를 나누고 싶으신가요?'
@@ -33,9 +35,11 @@ BATCH_COUNSELORS = (*counselors.SINGLE_PROMPT_PATHS, 'P3q', 'P3rs', 'P3rs_sub', 
 
 
 def initialize(server):
+    server.model_servers = model_servers.Manager()
     server.batch_lock = threading.RLock()
     server.batch_workers = {}
     server.batch_locations = {}
+    batch_store.init(server)
 
 
 def profile_files(directory):
@@ -83,12 +87,19 @@ def directory(server, jid):
     if not job_ids.valid(jid) and (not isinstance(jid, str) or not re.fullmatch(r'batch_[0-9a-f]{20}', jid)):
         raise ValueError('대량 작업 ID가 올바르지 않습니다.')
     if jid not in server.batch_locations:
-        for base in sorted(server.storage_roots):
-            candidate = Path(base) / 'profile_batches' / jid
-            if (candidate / 'job.json').exists():
-                server.batch_locations[jid] = candidate
+        for path in batch_store.job_paths(server.storage_roots):
+            if json.loads(path.read_text())['id']==jid:
+                server.batch_locations[jid]=path.parent
                 break
     return server.batch_locations.get(jid, Path(server.storage_dir) / 'profile_batches' / jid)
+
+
+def dialogue_target(server,job,row):
+    if job.get('storage_format')!=batch_store.SCHEMA:return None
+    if not row.get('dialogue_file'):
+        safe=re.sub(r'[^a-zA-Z0-9_-]','_',row['profile_id'])[:60]
+        row['dialogue_file']=f"{row['index']:04d}_{safe}__{row['branch'] if row.get('branch') else row['version']}.json"
+    return directory(server,job['id'])/row['dialogue_file']
 
 
 def save(server, job):
@@ -99,6 +110,10 @@ def save(server, job):
 
 def read(server, jid):
     job = json.loads((directory(server, jid) / 'job.json').read_text())
+    if job.get('storage_format')==batch_store.SCHEMA:
+        for row in job['rows']:
+            if row.get('session_id') and row.get('dialogue_file'):
+                batch_store.register(server,row['session_id'],directory(server,jid)/row['dialogue_file'])
     worker = server.batch_workers.get(jid)
     if job['status'] in ('running', 'stopping') and not (worker and worker['thread'].is_alive()):
         job['status'] = 'interrupted'
@@ -109,9 +124,57 @@ def read(server, jid):
     return job
 
 
+def pool_key(server, job):
+    if job.get('group_id'):
+        from runtime import batch_matrix
+        folder = batch_matrix.directory(server, job['group_id'])
+    else:
+        folder = directory(server, job['id'])
+    fallback = job.get('model_servers') or model_servers.normalize(None, job['request']['vllm_url'])
+    return server.model_servers.scope(folder / 'model_servers.json', fallback)
+
+
+def configure_servers(server, jid, values):
+    with server.batch_lock:
+        job = read(server, jid)
+        if job.get('group_id'):
+            raise ValueError('조합 작업의 서버는 작업 묶음에서 변경하세요.')
+        server.model_servers.configure(pool_key(server, job), values)
+        return public_job(server, job)
+
+
+def concurrency_change(job, value, previous):
+    if value != previous:
+        job.setdefault('execution_changes', []).append({'time': datetime.now(timezone.utc).isoformat(),
+            'setting': 'concurrency', 'previous': previous, 'value': value})
+
+
+def configure_concurrency(server, jid, value):
+    value = integer({'concurrency':value}, 'concurrency', None, 1)
+    with server.batch_lock:
+        worker = server.batch_workers.get(jid)
+        job = worker['job'] if worker and worker['thread'].is_alive() else read(server, jid)
+        if job.get('group_id'):
+            raise ValueError('조합 작업의 동시생성 수는 작업 묶음에서 변경하세요.')
+        concurrency_change(job, value, job['options']['concurrency'])
+        job['options']['concurrency'] = value
+        save(server, job)
+        if worker and worker['thread'].is_alive(): worker['pool'].resize(value)
+        return public_job(server, job)
+
+
+def execution_status(server, job):
+    worker = (server.matrix_workers.get(job['group_id']) if job.get('group_id') else server.batch_workers.get(job['id']))
+    if worker and worker['thread'].is_alive() and worker.get('pool'):
+        return worker['pool'].snapshot()
+    return {'limit':job['options']['concurrency'], 'active':0, 'waiting':0, 'queued':0, 'workers':0, 'draining':False}
+
+
 def public_job(server, job):
-    keys = ('id', 'created_at', 'status', 'options', 'rows', 'profile_directory', 'versions', 'error', 'mode')
+    keys = ('id', 'created_at', 'status', 'options', 'rows', 'profile_directory', 'versions', 'error', 'mode', 'group_id')
     result = {k: copy.deepcopy(job[k]) for k in keys if k in job}
+    result['execution'] = execution_status(server, job)
+    result['routing'] = server.model_servers.snapshot(pool_key(server, job))
     count = len(job['rows'])
     turns = sum(r['completed_turns'] for r in job['rows'])
     total = sum(r.get('target_turns', job['options']['turns']) for r in job['rows'])
@@ -198,7 +261,8 @@ def create(server, config, body, runtime, builder, persist=True):
     runtime.build(check_config, probe, [], builder, preview=True)
     if not isinstance(request['counselor_system_prompt'], str) or not request['counselor_system_prompt'].strip():
         raise ValueError('상담사 프롬프트가 비어 있습니다.')
-    job = {'id': job_ids.reserve(Path(server.storage_dir) / 'profile_batches', [Path(r)/'profile_batches' for r in server.storage_roots]) if persist else None, 'created_at': datetime.now(timezone.utc).isoformat(),
+    endpoints = model_servers.normalize(body.get('model_servers'), request['vllm_url'])
+    job = {'model_servers': endpoints, 'storage_format':batch_store.SCHEMA, 'id': job_ids.reserve(Path(server.storage_dir) / 'batches', [Path(r)/'batches' for r in server.storage_roots]) if persist else None, 'created_at': datetime.now(timezone.utc).isoformat(),
            'status': 'ready', 'mode': mode, 'profile_directory': folder, 'versions': versions, 'options': options,
            'request': request, 'scenario_template': template, 'profiles': selected,
            'frozen_config': {k: copy.deepcopy(config[k]) for k in ('timeout_seconds','inspect_prompt',
@@ -214,7 +278,11 @@ def create(server, config, body, runtime, builder, persist=True):
                 **({'branch': branch, 'target_turns': target} if branch else {})})
     if not persist:
         return job
+    folder=Path(server.storage_dir)/'batches'/job['id']
+    server.batch_locations[job['id']]=folder/('__'.join(versions)+'__'+request['counselor_version'])
+    batch_store.atomic(folder/'batch.json',{'id':job['id'],'kind':'single','storage_format':batch_store.SCHEMA,'created_at':job['created_at'],'batches':[job['id']]})
     save(server, job)
+    server.model_servers.configure(pool_key(server, job), endpoints)
     return public_job(server, job)
 
 
@@ -224,21 +292,37 @@ def advance(server, config, session, backend, runtime, builder, cancelled, obser
     config = copy.deepcopy(config)
     config.update(session['connection'])
     config['generation'] = copy.deepcopy(session['settings']['generation'])
-    log = backend.PairedTurnLog(pairs.root(server, session['session_id']).parent.parent / 'paired/logs',
-        {'session_id': session['session_id'], 'actor': actor, 'step': len(session['steps']) + 1,
-         'experiment_version': session['client_version'], 'batch_job': session['batch_managed']})
+    log_body={'session_id':session['session_id'],'actor':actor,'step':len(session['steps'])+1,
+              'experiment_version':session['client_version'],'batch_job':session['batch_managed']}
+    log=(batch_store.CompactTurnLog(server,log_body) if batch_store.locate(server,session['session_id']) else
+         backend.PairedTurnLog(pairs.root(server,session['session_id']).parent.parent/'paired/logs',log_body))
     session['attempts'].append({'turn_id': log.state['turn_id'], 'actor': actor,
                                'step': len(session['steps']) + 1, 'saved_path': str(log.path)})
     pairs.save_session(server, session)
 
+    log_lock = threading.RLock()
     def emit(kind, **data):
+        with log_lock:
+            emit_locked(kind, **data)
+
+    def emit_locked(kind, **data):
         log.append({'type': kind, 'actor': actor, **data})
+        if kind == 'model_server_wait': observe('모델 서버 대기 중 · 자동 복구 대기')
+        elif kind == 'model_server_retry': observe('다른 모델 서버로 재시도 중')
+        elif kind == 'model_server_request': observe('모델 호출 중 · '+data['url'])
         if kind == 'agent_event' and data.get('event', {}).get('type') == 'request':
             observe({'memory_selector': '과거 내면 기록 선별 중', 'rupture_observer': '상담사 관찰 담당 실행 중'}.get(
                 data.get('agent_kind'), '특성·배경 선택 중'))
         elif kind == 'request':
             observe('내면·발화 생성 중' if actor == 'client' else '상담사 발화 생성 중')
 
+    with server.batch_lock:
+        job = server.batch_workers.get(session['batch_managed'], {}).get('job') or read(server, session['batch_managed'])
+        key = pool_key(server, job)
+    binding = model_servers.bind(server.model_servers, key, cancelled, emit, session_id=session['session_id'], actor=actor)
+    binding.__enter__()
+    feedback_binding = retry_feedback.bind(session, emit)
+    feedback = feedback_binding.__enter__()
     try:
         if cancelled():
             raise Cancelled('대량생성 중단')
@@ -258,6 +342,8 @@ def advance(server, config, session, backend, runtime, builder, cancelled, obser
             elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P3rs', 'P3rs_sub', *RS_VERSIONS):
                 # Counselor-side note of the withdrawal marker seen and the rupture explored.
                 extra['rupture'] = copy.deepcopy(checkpoint['records'][-1])
+        session.pop(retry_feedback.FIELD, None)
+        extra['generation_retry_policy'] = retry_feedback.POLICY
         session['public_dialogue'].append({'role': actor, 'content': utterance})
         session['steps'].append({'number': len(session['steps']) + 1, 'actor': actor, 'utterance': utterance,
                                 'turn_id': log.state['turn_id'], 'saved_path': str(log.path), 'usage': usage, **extra})
@@ -265,14 +351,21 @@ def advance(server, config, session, backend, runtime, builder, cancelled, obser
         pairs.save_session(server, session)
         emit('done', response=utterance, usage=usage, session=session)
     except Exception as error:
+        snapshot = feedback.snapshot()
+        if snapshot['stages']:
+            session[retry_feedback.FIELD] = snapshot
+            pairs.save_session(server, session)
         if not log.terminal:
             emit('cancelled' if isinstance(error, Cancelled) else 'error', error=str(error))
         raise
     finally:
+        feedback_binding.__exit__(None, None, None)
+        binding.__exit__(None, None, None)
         log.close()
 
 
 def work(server, job, backend, runtime, builder, flag, shared_pool=None):
+    shared_pool = shared_pool or AdaptivePool(job['options']['concurrency'])
     def update(row, **values):
         with server.batch_lock:
             row.update(values)
@@ -283,7 +376,8 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
         scenario = {**copy.deepcopy(job['scenario_template']), 'id': 'batch_' + profile['profile_id'],
                     'profile': copy.deepcopy(profile['profile'])}
         body = {**copy.deepcopy(job['request']), 'scenario': scenario, 'experiment_version': row['version']}
-        session = pairs.create(server, cfg, body, runtime, builder)
+        target=dialogue_target(server,job,row)
+        session = pairs.create(server, cfg, body, runtime, builder,storage_target=target)
         session['batch_managed'] = job['id']
         if row.get('branch'):
             session['compare'] = {'branch': 'common', 'fork_turn': job['options']['fork_turn']}
@@ -319,8 +413,9 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
                     if flag.is_set():
                         raise Cancelled('대량생성 중단')
                     try:
-                        advance(server, cfg, session, backend, runtime, builder, flag.is_set,
-                                lambda phase: update(row, phase=phase))
+                        with pool.slot(flag.is_set, lambda: update(row, phase='동시생성 한도 대기 중')):
+                            advance(server, cfg, session, backend, runtime, builder, flag.is_set,
+                                    lambda phase: update(row, phase=phase))
                         failures = 0
                         update(row, error='')
                     except Cancelled:
@@ -337,32 +432,63 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
                    phase='중단' if isinstance(error, Cancelled) else '오류', error=str(error))
             return False
 
-    def run_compare(rows):
-        """One profile: common session, then both branches forked from its final state."""
-        by = {row['branch']: row for row in rows}
-        common = by['common']
-        if not run(common, done=compare_branch.common_done):
+    def run_compare_sessions(pool):
+        # Only this coordinator waits on futures. Pool workers run one session each,
+        # so a common session never holds a worker while waiting for its branches.
+        groups = {}
+        for row in job['rows']:
+            groups.setdefault(row['filename'], {})[row['branch']] = row
+        pending = {}
+
+        def branches(by):
+            common = by['common']
             for name in compare_branch.BRANCHES:
-                if by[name]['status'] != 'completed':
-                    update(by[name], status=common['status'], phase='공통 구간 미완료', error=common['error'])
-            return
-        for name in compare_branch.BRANCHES:
-            run(by[name], offset=job['options']['fork_turn'] - 1,
-                create=lambda row, cfg, name=name: compare_branch.fork(
-                    server, pairs.read_session(server, common['session_id']), name, job['id']))
+                row = by[name]
+                if row['status'] == 'completed':
+                    continue
+                create = lambda row, cfg, name=name, common=common: compare_branch.fork(
+                    server, pairs.read_session(server, common['session_id']), name, job['id'],
+                    storage_target=dialogue_target(server,job,row))
+                pending[pool.submit(run, row, create=create,
+                                    offset=job['options']['fork_turn'] - 1)] = None
+
+        try:
+            for by in groups.values():
+                if all(r['status'] == 'completed' for r in by.values()):
+                    continue
+                if by['common']['status'] == 'completed':
+                    branches(by)
+                else:
+                    pending[pool.submit(run, by['common'], done=compare_branch.common_done)] = by
+            while pending:
+                finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    by = pending.pop(future)
+                    succeeded = future.result()
+                    if by is None:
+                        continue
+                    if succeeded:
+                        branches(by)
+                    else:
+                        common = by['common']
+                        for name in compare_branch.BRANCHES:
+                            if by[name]['status'] != 'completed':
+                                update(by[name], status=common['status'], phase='공통 구간 미완료',
+                                       error=common['error'])
+        finally:
+            # Keep the shared pool alive until every submitted session has exited,
+            # including when a scheduler/storage error occurs.
+            if pending:
+                wait(pending)
 
     try:
-        with (nullcontext(shared_pool) if shared_pool is not None else ThreadPoolExecutor(max_workers=job['options']['concurrency'])) as pool:
+        with (nullcontext(shared_pool) if job.get('group_id') else shared_pool) as pool:
             if job.get('mode') == 'compare':
-                groups = {}
-                for row in job['rows']:
-                    groups.setdefault(row['filename'], []).append(row)
-                futures = [pool.submit(run_compare, rows) for rows in groups.values()
-                           if any(row['status'] != 'completed' for row in rows)]
+                run_compare_sessions(pool)
             else:
                 futures = [pool.submit(run, row) for row in job['rows'] if row['status'] != 'completed']
-            for future in as_completed(futures):
-                future.result()
+                for future in as_completed(futures):
+                    future.result()
         with server.batch_lock:
             job['status'] = ('completed' if all(r['status'] == 'completed' for r in job['rows']) else
                              'cancelled' if flag.is_set() else 'failed')
@@ -376,7 +502,7 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
             server.storage_jobs -= 1
 
 
-def start(server, jid, backend, runtime, builder, shared_pool=None, group_id=None):
+def start(server, jid, backend, runtime, builder, shared_pool=None, group_id=None, servers=None, concurrency=None):
     with server.batch_lock:
         # Several jobs may run at once; only a second start of the same job is refused.
         running = server.batch_workers.get(jid)
@@ -387,13 +513,22 @@ def start(server, jid, backend, runtime, builder, shared_pool=None, group_id=Non
             raise ValueError('조합 작업에 속한 배치는 대량생성 작업 묶음에서 재개하세요.')
         if all(r['status'] == 'completed' for r in job['rows']):
             raise ValueError('이미 모든 대화가 완료되었습니다.')
+        if servers is not None:
+            servers = model_servers.normalize(servers)
+        if concurrency is not None:
+            value = integer({'concurrency':concurrency}, 'concurrency', None, 1)
+            concurrency_change(job, value, job['options']['concurrency'])
+            job['options']['concurrency'] = value
+        if servers is not None:
+            server.model_servers.configure(pool_key(server, job), servers)
         for row in job['rows']:
             if row['status'] != 'completed':
                 row.update(status='queued', phase='재개 대기', error='')
         job.update(status='running', error='')
         flag = threading.Event()
+        shared_pool = shared_pool or AdaptivePool(job['options']['concurrency'])
         thread = threading.Thread(target=work, args=(server, job, backend, runtime, builder, flag, shared_pool), daemon=True)
-        server.batch_workers[jid] = {'thread': thread, 'flag': flag, 'job': job}
+        server.batch_workers[jid] = {'thread': thread, 'flag': flag, 'job': job, 'pool':shared_pool}
         with server.storage_lock:
             server.storage_jobs += 1
         try:
@@ -432,11 +567,11 @@ def handle_get(handler):
                 result = {'directory': folder, 'profiles': [{k: v for k, v in r.items() if k != 'profile'} for r in rows]}
             elif parts.path.endswith('/list'):
                 jobs = []
-                for root in sorted(server.storage_roots):
-                    for path in (Path(root) / 'profile_batches').glob('*/job.json'):
-                        server.batch_locations[path.parent.name] = path.parent
-                        j = read(server, path.parent.name)
-                        jobs.append({k: j[k] for k in ('id', 'created_at', 'status')})
+                for path in batch_store.job_paths(server.storage_roots):
+                    jid=json.loads(path.read_text())['id']
+                    server.batch_locations[jid]=path.parent
+                    j=read(server,jid)
+                    jobs.append({k:j[k] for k in ('id','created_at','status')})
                 result = {'jobs': sorted(jobs, key=lambda j: j['created_at'], reverse=True)}
             else:
                 job = read(server, args.get('id', [''])[0])
@@ -475,7 +610,11 @@ def handle_post(handler, backend, runtime, builder):
             with generation(server), server.batch_lock:
                 result = create(server, backend.read_config(server.config_path), body, runtime, builder)
         elif handler.path.endswith('/start'):
-            result = start(server, body.get('id'), backend, runtime, builder)
+            result = start(server, body.get('id'), backend, runtime, builder, servers=body.get('model_servers'), concurrency=body.get('concurrency'))
+        elif handler.path.endswith('/concurrency'):
+            result = configure_concurrency(server, body.get('id'), body.get('concurrency'))
+        elif handler.path.endswith('/servers'):
+            result = configure_servers(server, body.get('id'), body.get('model_servers'))
         elif handler.path.endswith('/stop'):
             with server.batch_lock:
                 job = read(server, body.get('id'))
