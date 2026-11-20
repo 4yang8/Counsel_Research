@@ -33,7 +33,7 @@ def draw_combinations(run, batches, summary, points, axes_spec, metrics, area, s
             values = [p['value'] for p in points if p['metric'] == metric and p['value'] is not None]
             values += [s['value'] for s in summary if s['metric'] == metric and s['value'] is not None]
             # Same metric has the same scale in every combo dashboard.
-            top = 118 if unit == 'rate' else 5.9 if unit == 'score' else max(values + [1]) * 1.25
+            top = 118 if unit == 'rate' else 5.9 if unit == 'score' else 2.4 if unit == 'score2' else max(values + [1]) * 1.25
             for i, branch in enumerate(('provided', 'withheld')):
                 row = index[batch['id'], branch, metric]
                 value = row['value']
@@ -49,8 +49,9 @@ def draw_combinations(run, batches, summary, points, axes_spec, metrics, area, s
             ax.set_xlim(-.65, 1.65)
             ax.set_ylim(0, top)
             ax.set_title(f'평가축 {group} · ' + '\n'.join(textwrap.wrap(label, 25)), fontsize=11, pad=10)
-            ax.set_ylabel({'rate': '대화별 비율의 평균 (%)', 'count': '대화별 값의 평균 (횟수·연속 턴)' if area==3 else '대화당 평균 횟수·경험 수', 'score': '대화별 평균 점수 (1~5)', 'turns': '평균 턴 간격'}[unit], fontsize=9)
+            ax.set_ylabel({'rate': '대화별 비율의 평균 (%)', 'count': '대화별 값의 평균 (횟수·연속 턴)' if area==3 else '대화당 평균 횟수·경험 수', 'score': '대화별 평균 점수 (1~5)', 'score2': '대화별 연결 수준 평균 (0~2)', 'turns': '평균 턴 간격'}[unit], fontsize=9)
             if unit == 'score': ax.set_yticks(range(1, 6))
+            if unit == 'score2': ax.set_yticks(range(3))
             ax.grid(axis='y', alpha=.2)
         for ax in list(axs.flat)[len(panels):]: ax.set_visible(False)
         bottom=add_guide(fig,area,[guide_index(name) for name,_,_ in axes_spec], '막대: 대화별 평균 | 점: 개별 대화 | n: 지표별 유효/전체 대화')

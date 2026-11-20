@@ -5,6 +5,8 @@
   let catalog=[],job=null,busy=false,serial=0,artifactKey='';
   const draft=formSettings('evaluation-settings-v1',$('settings'));let ready=false;
   function saveSettings(){if(ready)draft.save(Object.fromEntries(['clients','counselors','batches'].map(id=>[id,checked(id)])));}
+  const selectedArea=()=> $('evaluation-area').value==='real'?'real':Number($('evaluation-area').value);
+  const areaName=area=>area==='real'?'real 평가영역':area===4?'핵심평가영역':'영역 '+area;
   const checked=id=>[...$(id).querySelectorAll('input:checked')].map(e=>e.value);
   async function api(path,body){const r=await fetch('/api/evaluation/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Gemma-Request':'1'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||r.statusText);return d;}
   function error(e){$('error').hidden=!e;$('error').textContent=e?.message||'';}
@@ -15,8 +17,8 @@
     const rows=targets(),max=Number($('max-profiles').value)||Infinity,count=rows.reduce((n,r)=>n+Math.min(max,r.profiles),0),missing=latest?checked('clients').length*checked('counselors').length-rows.length:0;
     $('target-summary').textContent=`대상 ${rows.length}개 배치${missing?' · 완료 배치가 없는 조합 '+missing+'개: 선택을 조정하거나 배치를 직접 선택하세요.':''}`;
     $('create').disabled=!rows.length||missing>0;
-    const area=Number($('evaluation-area').value),factor=area===3?7:[2,4].includes(area)?3:4;
-    $('estimate').textContent=`${area===4?'핵심평가영역':'영역 '+area} · ${count}개 프로필 × ${[2,4].includes(area)?'공통 경험 선정 1회 + 분기 통합 평가 2회':area===3?'공통 경험 선정 1회 + 분기 평가 6회':'공개·내면 평가 × 2분기'} × 반복 ${$('repeats').value} = 최대 ${count*factor*Number($('repeats').value)}회${$('prepare-only').checked?' (이번 실행은 준비만 하므로 LLM 호출 없음)':''}. 자동 처리·캐시·재시도에 따라 달라집니다.`;
+    const area=selectedArea(),factor=area==='real'?2:area===3?7:[2,4].includes(area)?3:4;
+    $('estimate').textContent=`${areaName(area)} · ${count}개 프로필 × ${area==='real'?'공개 대화 통합 평가 × 2분기':[2,4].includes(area)?'공통 경험 선정 1회 + 분기 통합 평가 2회':area===3?'공통 경험 선정 1회 + 분기 평가 6회':'공개·내면 평가 × 2분기'} × 반복 ${$('repeats').value} = 최대 ${count*factor*Number($('repeats').value)}회${$('prepare-only').checked?' (이번 실행은 준비만 하므로 LLM 호출 없음)':''}. 자동 처리·캐시·재시도에 따라 달라집니다.`;
     const table=document.createElement('table'),head=document.createElement('tr');for(const t of ['배치명','내담자 × 상담사','프로필 / 전체 턴 / 분기'])head.append(node('th',t));table.append(head);
     for(const row of rows){const tr=document.createElement('tr');for(const t of [row.id,row.client+' × '+row.counselor,`${row.profiles} / ${row.turns} / ${row.fork_turn}`])tr.append(node('td',t));table.append(tr);}$('targets').replaceChildren(table);}
   async function refresh(initial=false){const data=await api('options');catalog=data.batches;
@@ -27,7 +29,7 @@
   async function list(){const data=await api('list');$('jobs').replaceChildren(new Option('평가 작업 선택',''),...data.jobs.map(j=>new Option(j.id+' · '+new Date(j.created_at).toLocaleString('ko-KR'),j.id)));if(job)$('jobs').value=job.id;}
   async function select(id){if(!id)return;const token=++serial,result=await api('job?id='+encodeURIComponent(id));if(token!==serial)return;job=result;localStorage.setItem('evaluation-job-id',id);$('jobs').value=id;draw();}
   function draw(){if(!job)return;const running=['starting','running','stopping'].includes(job.status),p=job.progress,prepared=job.prepare_only&&job.status==='completed';
-    $('status').textContent=`${prepared?'입력 준비 완료 · LLM 평가 미실행':labels[job.status]||job.status} · ${job.config.evaluation_area===4?'핵심평가영역':'영역 '+(job.config.evaluation_area||1)} · ${job.config.model} / ${job.config.effort} · 병렬 ${job.config.workers} · 성공 ${p.completed} · 실패 ${p.failed} · 일부 항목 제외 ${p.partial||0} · 의존 실패 ${p.blocked||0}${job.error?' · '+job.error:''}`;
+    $('status').textContent=`${prepared?'입력 준비 완료 · LLM 평가 미실행':labels[job.status]||job.status} · ${areaName(job.config.evaluation_area||1)} · ${job.config.model} / ${job.config.effort} · 병렬 ${job.config.workers} · 성공 ${p.completed} · 실패 ${p.failed} · 일부 항목 제외 ${p.partial||0} · 의존 실패 ${p.blocked||0}${job.error?' · '+job.error:''}`;
     $('progress').value=p.total?100*p.finished/p.total:0;$('progress-text').textContent=`${p.finished} / ${p.total}`;$('output').textContent=job.output_path;$('log').textContent=job.log;
     $('stop').disabled=!running||job.status==='stopping';$('resume').disabled=running||(!prepared&&job.status==='completed'&&p.finished===p.total&&p.failed===0);
     const key=job.id+'|'+job.status+'|'+job.artifacts.map(a=>a.name).join(',');if(key===artifactKey)return;artifactKey=key;
@@ -40,7 +42,7 @@
   for(const id of ['clients','counselors','batches'])for(const all of [true,false])$(id+(all?'-all':'-none')).onclick=()=>{$(id).querySelectorAll('input').forEach(c=>c.checked=all&&!c.disabled);estimate();saveSettings();};
   $('refresh').onclick=()=>action(()=>refresh());$('reload').onclick=()=>action(list);$('jobs').onchange=()=>action(()=>select($('jobs').value));
   $('create').onclick=()=>action(async()=>{saveSettings();const max=$('max-profiles').value;
-    job=await api('create',{evaluation_area:Number($('evaluation-area').value),selection:$('selection').value,clients:checked('clients'),counselors:checked('counselors'),batches:checked('batches'),workers:Number($('workers').value),repeats:Number($('repeats').value),retries:Number($('retries').value),timeout_seconds:Number($('timeout').value),max_profiles:max?Number(max):null,prepare_only:$('prepare-only').checked});
+    job=await api('create',{evaluation_area:selectedArea(),selection:$('selection').value,clients:checked('clients'),counselors:checked('counselors'),batches:checked('batches'),workers:Number($('workers').value),repeats:Number($('repeats').value),retries:Number($('retries').value),timeout_seconds:Number($('timeout').value),max_profiles:max?Number(max):null,prepare_only:$('prepare-only').checked});
     localStorage.setItem('evaluation-job-id',job.id);draw();await list();});
   $('stop').onclick=()=>action(async()=>{job=await api('stop',{id:job.id});draw();});
   $('resume').onclick=()=>action(async()=>{job=await api('resume',{id:job.id,workers:Number($('workers').value)});draw();});

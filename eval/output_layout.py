@@ -9,12 +9,13 @@ KST = timezone(timedelta(hours=9))
 
 
 def area_label(area):
+    if area=='real': return 'real평가영역'
     return '핵심평가영역' if area in (4,'core') else f'평가영역{area}'
 
 
 def reserve_run(parent, area, now=None):
-    if area not in (1, 2, 3, 4, 'core'):
-        raise ValueError('평가영역은 1, 2, 3 또는 핵심(4/core)이어야 합니다.')
+    if area not in (1, 2, 3, 4, 'core', 'real'):
+        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core) 또는 real이어야 합니다.')
     stamp = (now or datetime.now(KST)).astimezone(KST).strftime('%Y%m%d_%H%M%S')
     base = f'{stamp}_{area_label(area)}'
     parent = Path(parent)

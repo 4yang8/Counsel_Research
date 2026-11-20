@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="489.6pt" height="338.4pt" viewBox="0 0 489.6 338.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-11-15T23:24:46.702049</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.8, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 338.4 
+L 489.6 338.4 
+L 489.6 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 64.045396 310.23226 
+L 486.59976 310.23226 
+L 486.59976 8.571802 
+L 64.045396 8.571802 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1"/>
+     <g id="text_1">
+      <text style="font-size: 16px; font-family: 'NanumGothic'; text-anchor: middle; fill: #46546a" x="187.290419" y="332.96726" transform="rotate(-0 187.290419 332.96726)">내면 제공</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_2"/>
+     <g id="text_2">
+      <text style="font-size: 16px; font-family: 'NanumGothic'; text-anchor: middle; fill: #46546a" x="363.354737" y="332.96726" transform="rotate(-0 363.354737 332.96726)">내면 미제공</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_3">
+      <path d="M 64.045396 310.23226 
+L 486.59976 310.23226 
+" clip-path="url(#pe576e0f937)" style="fill: none; stroke: #e8ecf1; stroke-width: 0.85; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4"/>
+     <g id="text_3">
+      <text style="font-size: 14px; font-family: 'NanumGothic'; text-anchor: end; fill: #46546a" x="54.045396" y="315.803823" transform="rotate(-0 54.045396 315.803823)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_5">
+      <path d="M 64.045396 234.817146 
+L 486.59976 234.817146 
+" clip-path="url(#pe576e0f937)" style="fill: none; stroke: #e8ecf1; stroke-width: 0.85; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6"/>
+     <g id="text_4">
+      <text style="font-size: 14px; font-family: 'NanumGothic'; text-anchor: end; fill: #46546a" x="54.045396" y="240.388708" transform="rotate(-0 54.045396 240.388708)">25</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_7">
+      <path d="M 64.045396 159.402031 
+L 486.59976 159.402031 
+" clip-path="url(#pe576e0f937)" style="fill: none; stroke: #e8ecf1; stroke-width: 0.85; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8"/>
+     <g id="text_5">
+      <text style="font-size: 14px; font-family: 'NanumGothic'; text-anchor: end; fill: #46546a" x="54.045396" y="164.973594" transform="rotate(-0 54.045396 164.973594)">50</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_9">
+      <path d="M 64.045396 83.986917 
+L 486.59976 83.986917 
+" clip-path="url(#pe576e0f937)" style="fill: none; stroke: #e8ecf1; stroke-width: 0.85; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10"/>
+     <g id="text_6">
+      <text style="font-size: 14px; font-family: 'NanumGothic'; text-anchor: end; fill: #46546a" x="54.045396" y="89.558479" transform="rotate(-0 54.045396 89.558479)">75</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_11">
+      <path d="M 64.045396 8.571802 
+L 486.59976 8.571802 
+" clip-path="url(#pe576e0f937)" style="fill: none; stroke: #e8ecf1; stroke-width: 0.85; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12"/>
+     <g id="text_7">
+      <text style="font-size: 14px; font-family: 'NanumGothic'; text-anchor: end; fill: #46546a" x="54.045396" y="14.143365" transform="rotate(-0 54.045396 14.143365)">100</text>
+     </g>
+    </g>
+    <g id="text_8">
+     <text style="font-size: 13px; font-family: 'NanumGothic'; text-anchor: middle" x="13.619615" y="159.402031" transform="rotate(-90 13.619615 159.402031)">마음과 발화가 함께 변한 경험 비율 (%)</text>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 145.034983 310.23226 
+L 229.545855 310.23226 
+L 229.545855 39.861681 
+L 145.034983 39.861681 
+z
+" clip-path="url(#pe576e0f937)" style="fill: #3268bb"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 321.099301 310.23226 
+L 405.610174 310.23226 
+L 405.610174 50.035328 
+L 321.099301 50.035328 
+z
+" clip-path="url(#pe576e0f937)" style="fill: #9ea9b8"/>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 20px; font-family: 'NanumGothic'; text-anchor: middle; fill: #172b4d" x="187.290419" y="30.184526" transform="rotate(-0 187.290419 30.184526)">89.6</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 20px; font-family: 'NanumGothic'; text-anchor: middle; fill: #172b4d" x="363.354737" y="40.358173" transform="rotate(-0 363.354737 40.358173)">86.3</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pe576e0f937">
+   <rect x="64.045396" y="8.571802" width="422.554364" height="301.660458"/>
+  </clipPath>
+ </defs>
+</svg>

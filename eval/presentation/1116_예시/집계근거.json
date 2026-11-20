@@ -1,0 +1,928 @@
+{
+  "source": "/home2/sjyang114/Counsel_Research_dynamic_client_new/eval/results/20261115_222820_핵심평가영역",
+  "aggregation": "matched anchor within equal profile-combination pair; conditions require same observed length; N/A excluded",
+  "metrics": [
+    {
+      "metric": "reconsideration_2",
+      "provided_percent": 27.046055796055796,
+      "withheld_percent": 6.781866281866282,
+      "n_matched_profile_combinations": 66,
+      "values": [
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_011",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_012",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_013",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_014",
+          "provided": 0.75,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_015",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_016",
+          "provided": 0.08333333333333333,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_017",
+          "provided": 0.6666666666666666,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_018",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_019",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_011",
+          "provided": 0.4444444444444444,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_013",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_014",
+          "provided": 0.3333333333333333,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_015",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_016",
+          "provided": 0.0,
+          "withheld": 0.20833333333333331
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_017",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_018",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_011",
+          "provided": 0.08333333333333333,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_012",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_013",
+          "provided": 0.14285714285714285,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_015",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_016",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_017",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_020",
+          "provided": 0.25,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_011",
+          "provided": 0.6666666666666666,
+          "withheld": 0.38
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_012",
+          "provided": 0.16666666666666666,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_013",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_014",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_015",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_018",
+          "provided": 0.5,
+          "withheld": 0.20833333333333331
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 0.7083333333333333
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_014",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_016",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_018",
+          "provided": 0.5,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_019",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_011",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_012",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_013",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_014",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_015",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_016",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_018",
+          "provided": 0.5,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_011",
+          "provided": 0.6714285714285714,
+          "withheld": 0.15
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_012",
+          "provided": 0.0625,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_014",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_015",
+          "provided": 0.9166666666666666,
+          "withheld": 0.4722222222222222
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_018",
+          "provided": 0.16666666666666666,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_020",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_011",
+          "provided": 0.0,
+          "withheld": 0.7916666666666666
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_013",
+          "provided": 0.25,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_014",
+          "provided": 0.0,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_016",
+          "provided": 0.5,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_017",
+          "provided": 0.5,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_020",
+          "provided": 0.5,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_014",
+          "provided": 0.8125,
+          "withheld": 0.35714285714285715
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_015",
+          "provided": 0.3333333333333333,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_016",
+          "provided": 0.25,
+          "withheld": 0.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_018",
+          "provided": 0.8,
+          "withheld": 0.2
+        }
+      ]
+    },
+    {
+      "metric": "speech_supported",
+      "provided_percent": 87.31372549019608,
+      "withheld_percent": 88.58823529411765,
+      "n_matched_profile_combinations": 85,
+      "values": [
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_011",
+          "provided": 0.8,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_012",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_013",
+          "provided": 0.5,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_014",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_015",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_017",
+          "provided": 0.8,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_018",
+          "provided": 0.8333333333333334,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_019",
+          "provided": 0.8,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__01",
+          "profile": "gold_020",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 0.75
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_013",
+          "provided": 0.3333333333333333,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_014",
+          "provided": 1.0,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_015",
+          "provided": 0.75,
+          "withheld": 0.75
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_016",
+          "provided": 0.5,
+          "withheld": 0.75
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_017",
+          "provided": 0.2,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_019",
+          "provided": 0.75,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__02",
+          "profile": "gold_020",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_014",
+          "provided": 0.75,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_015",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__03",
+          "profile": "gold_020",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 0.3333333333333333
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 0.8333333333333334
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_014",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_015",
+          "provided": 0.8,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 0.75
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_019",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__04",
+          "profile": "gold_020",
+          "provided": 0.5,
+          "withheld": 0.75
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_014",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_015",
+          "provided": 0.3333333333333333,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 0.25
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_019",
+          "provided": 1.0,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__05",
+          "profile": "gold_020",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_011",
+          "provided": 0.8,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_014",
+          "provided": 0.6666666666666666,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_015",
+          "provided": 1.0,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_017",
+          "provided": 0.6666666666666666,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_019",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__06",
+          "profile": "gold_020",
+          "provided": 0.6666666666666666,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_012",
+          "provided": 0.5,
+          "withheld": 0.8333333333333334
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 0.8
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_014",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_015",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_016",
+          "provided": 0.75,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_018",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_019",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__07",
+          "profile": "gold_020",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_011",
+          "provided": 0.6666666666666666,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_012",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_014",
+          "provided": 0.6666666666666666,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_016",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_017",
+          "provided": 0.75,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_018",
+          "provided": 0.6666666666666666,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_019",
+          "provided": 0.8,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__08",
+          "profile": "gold_020",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_011",
+          "provided": 1.0,
+          "withheld": 0.8333333333333334
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_013",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_014",
+          "provided": 0.75,
+          "withheld": 0.5
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_015",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_016",
+          "provided": 0.8,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_017",
+          "provided": 1.0,
+          "withheld": 1.0
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_018",
+          "provided": 0.6666666666666666,
+          "withheld": 0.6666666666666666
+        },
+        {
+          "batch": "1115_135351__09",
+          "profile": "gold_020",
+          "provided": 1.0,
+          "withheld": 1.0
+        }
+      ]
+    }
+  ]
+}

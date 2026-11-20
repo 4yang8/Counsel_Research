@@ -28,6 +28,8 @@ PRIVATE=obj(packet_id=TEXT,
         reflection_score=SCORE,dynamics=enum('maintained','changed','undetermined'),
         grounding_score=SCORE,**REASON)),limitations=arr(TEXT))
 SCHEMAS={'public':PUBLIC,'private':PRIVATE}
+from real_schema import SCHEMAS as REAL_SCHEMAS
+SCHEMAS.update(REAL_SCHEMAS)
 from core_schema import SCHEMAS as CORE_SCHEMAS
 SCHEMAS.update(CORE_SCHEMAS)
 from area2_schema import SCHEMAS as AREA2_SCHEMAS
@@ -37,6 +39,9 @@ SCHEMAS.update(AREA3_SCHEMAS)
 
 
 def validate(result,packet,kind):
+    if kind=='real':
+        from real_schema import validate as validate_real
+        return validate_real(result,packet,kind)
     if kind.startswith('core_'):
         from core_schema import validate as validate_core
         return validate_core(result,packet,kind)

@@ -61,6 +61,9 @@ def initialize(run, manifest, docs, progress=None):
 def input_packet(run, task):
     if 'result_file' in task:
         doc=document_index(str(Path(run).resolve()))[task['document']]
+        if task['kind']=='real':
+            from real import input_packet as real_packet
+            return real_packet(doc,task)
         if task['kind'] in ('anchors','trajectory') or task['kind'].startswith(('a3_','core_')):
             if task['kind'].startswith('core_'):
                 from core import input_packet as area2_packet

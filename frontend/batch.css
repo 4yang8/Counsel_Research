@@ -10,3 +10,10 @@
 /* Long experiment IDs must not force the version selectors wider than the viewport. */
 .matrix-choices>fieldset{min-width:0}.profile-list .check>span{min-width:0;overflow-wrap:anywhere}
 #settings{min-width:0}
+
+/* Evaluation names and report links must not expand the mobile viewport. */
+.evaluation-page #settings{min-inline-size:0}
+.evaluation-page .actions>label{min-width:0;max-width:100%}
+.evaluation-page #artifacts a{max-width:100%;overflow-wrap:anywhere}
+.evaluation-page .artifact-grid figure{min-width:0;margin:0}
+.evaluation-page .artifact-grid figcaption{overflow-wrap:anywhere}

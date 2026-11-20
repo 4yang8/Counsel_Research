@@ -141,7 +141,8 @@ def create(server, body):
     config=json_read(EVAL/'config.json')
     for key,default,lo,hi in [('workers',config['workers'],1,128),('repeats',config['repeats'],1,10),('retries',config['retries'],0,3),('timeout_seconds',config['timeout_seconds'],30,7200)]:
         config[key]=profile_batch.integer(body,key,default,lo,hi)
-    config['evaluation_area']=profile_batch.integer(body,'evaluation_area',(4 if config.get('evaluation_area')=='core' else config.get('evaluation_area',1)),1,4)
+    default_area=4 if config.get('evaluation_area')=='core' else config.get('evaluation_area',1)
+    config['evaluation_area']='real' if body.get('evaluation_area',default_area)=='real' else profile_batch.integer(body,'evaluation_area',default_area,1,4)
     prepare=body.get('prepare_only',False)
     if type(prepare) is not bool: raise ValueError('준비 실행 여부를 확인하세요.')
     limit=body.get('max_profiles')
@@ -158,7 +159,7 @@ def create(server, body):
     if prepare: command+=['--prepare-only']
     job={'id':jid,'created_at':datetime.now(timezone.utc).isoformat(),'result_id':result_id,'selection':body.get('selection','latest'),
          'batches':rows,'config':config,'prepare_only':prepare,'max_profiles':limit,'cwd':str(EVAL),
-         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
+         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(2 if config['evaluation_area']=='real' else 7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
     return launch(job)
 
 

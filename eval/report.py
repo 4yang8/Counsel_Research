@@ -135,7 +135,7 @@ def draw_figures(figures, batches, summary, points, failures, partial_count, axe
         fig,axes=plt.subplots(1,len(metrics),figsize=(7*len(metrics),max(5,1.1*len(batches)+2)),squeeze=False)
         for col,metric in enumerate(metrics):
             ax=axes[0,col];unit=definitions[metric][1];factor=100 if unit=='rate' else 1
-            xmax=105 if unit=='rate' else 5.5 if unit=='score' else max([p['value'] or 0 for p in points if p['metric']==metric]+[s['value'] or 0 for s in summary if s['metric']==metric]+[1])*1.2
+            xmax=105 if unit=='rate' else 5.5 if unit=='score' else 2.2 if unit=='score2' else max([p['value'] or 0 for p in points if p['metric']==metric]+[s['value'] or 0 for s in summary if s['metric']==metric]+[1])*1.2
             for bi,branch in enumerate(('provided','withheld')):
                 color=('#2878B5','#E07A35')[bi]
                 for i,b in enumerate(batches):
@@ -150,8 +150,9 @@ def draw_figures(figures, batches, summary, points, failures, partial_count, axe
                     ax.text((v*factor if v is not None else 0)+xmax*.015,y,text,va='center',fontsize=8)
             ax.set_yticks(range(len(labels)),labels if col==0 else ['']*len(labels));ax.set_ylim(len(labels)-.5,-.5)
             ax.set_xlim(0,xmax*1.3);ax.set_title(definitions[metric][0],fontsize=12,pad=12)
-            ax.set_xlabel({'rate':'대화별 비율의 평균 (%)','count':('대화별 경험당 평균 횟수·연속 턴' if area==3 else '대화당 평균 횟수'),'score':'대화별 평균 점수 (1~5)','turns':'평균 턴 간격 (발생 사례만)'}[unit])
+            ax.set_xlabel({'rate':'대화별 비율의 평균 (%)','count':('대화별 경험당 평균 횟수·연속 턴' if area==3 else '대화당 평균 횟수'),'score':'대화별 평균 점수 (1~5)','score2':'대화별 연결 수준 평균 (0~2)','turns':'평균 턴 간격 (발생 사례만)'}[unit])
             if unit=='score':ax.set_xticks(range(1,6))
+            if unit=='score2':ax.set_xticks(range(3))
             ax.grid(axis='x',alpha=.2)
         suffix=(' · 평가 미완료' if failures else '')+(' · 부분 대화 포함' if partial_count else '')
         fig.suptitle(title+suffix,fontsize=16,y=.995)
@@ -168,6 +169,9 @@ def generate(run):
 
     run = Path(run)
     manifest = read(run/'manifest.json')
+    if manifest.get('config',{}).get('evaluation_area')=='real':
+        from real_report import generate as generate_real
+        return generate_real(run)
     if manifest.get('config',{}).get('evaluation_area',1)==4:
         from core_report import generate as generate_core
         return generate_core(run)

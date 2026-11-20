@@ -80,3 +80,7 @@ def write_guide(run,area,axes,metrics):
     for name,title,keys in axes:
         for key in keys:lines.append(f'| {title} | {metrics[key][0]} | {metrics[key][1]} |')
     (Path(run)/'평가해석안내.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+
+
+from real_metrics import GUIDES as REAL_GUIDES
+GUIDES['real'] = REAL_GUIDES

@@ -191,6 +191,20 @@ class WorkbenchTests(unittest.TestCase):
         with urlopen(f'http://127.0.0.1:{self.server.server_port}'+guide['url']) as response:
             self.assertIn('가설과의 관계',response.read().decode())
 
+    def test_real_prepare_is_public_only_and_has_no_dependencies(self):
+        group=self.generate(clients=['Q3cm'],counselors=['P3rs'])
+        job=self.send('/api/evaluation/create',{'selection':'explicit','batches':group['batches'],
+                        'evaluation_area':'real','prepare_only':True,'workers':2,'repeats':1})
+        done=self.wait('/api/evaluation/job?id='+job['id'],seconds=100)
+        self.assertEqual(done['status'],'completed',done.get('log'))
+        self.assertEqual(done['estimated_tasks'],2)
+        self.assertIn('real평가영역',done['result_id'])
+        self.assertEqual(len([a for a in done['artifacts'] if a['name'].endswith('.png')]),8)
+        manifest=evaluation_jobs.json_read(evaluation_jobs.EVAL/'results'/done['result_id']/'manifest.json')
+        self.assertEqual(len(manifest['tasks']),2)
+        self.assertTrue(all(t['kind']=='real' and 'depends_on' not in t for t in manifest['tasks']))
+        self.assertEqual(set(manifest['prompts']),{'common','real'})
+
     def test_latest_is_per_pair_and_explicit_rejects_incomplete(self):
         rows=[{'id':'new','eligible':True,'client':'Q3cm','counselor':'P3rs'},
               {'id':'old','eligible':True,'client':'Q3cm','counselor':'P3rs'},

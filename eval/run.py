@@ -27,7 +27,7 @@ ROOT = HERE.parent
 
 
 def implementation():
-    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py')]
+    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py','real.py','real_schema.py','real_metrics.py','real_report.py')]
     files += sorted((HERE/'prompts').rglob('*.md'))
     return {str(p.relative_to(HERE)):file_hash(p) for p in files}
 
@@ -163,6 +163,9 @@ def judge(run,task,config):
                 result=read(answer_file)
                 validate(result,p,task['kind'])
                 validation={}
+                if task['kind']=='real':
+                    from real_schema import review as review_real
+                    _,validation=review_real(result,p)
                 if task['kind'] in ('a3_process','a3_counselor','a3_traits'):
                     from area3_validation import review as review3
                     _,validation=review3(result,p,task['kind'])
@@ -203,6 +206,9 @@ def stage_progress(label):
 
 
 def rubric_version(config):
+    if config.get('evaluation_area')=='real':
+        from real_schema import RUBRIC_VERSION as version
+        return version
     if config.get('evaluation_area',1)==4:
         from core_schema import RUBRIC_VERSION as version
         return version
@@ -217,6 +223,8 @@ def rubric_version(config):
 
 def rubric_prompts(config):
     area=config.get('evaluation_area',1)
+    if area=='real':
+        return {key:(HERE/f'prompts/real/{name}.md').read_text(encoding='utf-8') for key,name in [('common','common'),('real','dialogue')]}
     if area==4:
         return {('core_'+n if n!='common' else n):(HERE/f'prompts/core/{n}.md').read_text(encoding='utf-8') for n in ('common','anchors','trajectory')}
     names=('common','public','private') if area==1 else ('common','anchors','trajectory') if area==2 else ('common','seeds','process','counselor','traits')
@@ -247,7 +255,10 @@ def prepare(config,args):
             for kind in ('public','private'):
                 tid=uuid.uuid4().hex[:20]
                 tasks.append({'id':tid,'document':doc['id'],'kind':kind,'repeat':repeat})
-    if config.get('evaluation_area',1)==2:
+    if config.get('evaluation_area')=='real':
+        from real import make_tasks
+        tasks=make_tasks(docs,config['repeats'])
+    elif config.get('evaluation_area',1)==2:
         from area2 import make_tasks
         tasks=make_tasks(docs,config['repeats'])
     elif config.get('evaluation_area',1)==4:
@@ -287,8 +298,10 @@ def smoke(config, output_dir=None):
               'preflight':preflight(config),'tasks':tasks,
               'prompts':rubric_prompts(config)}
     doc={**p,'id':'synthetic','client':'synthetic','counselor':'synthetic','batch':'smoke','profile':'sample','branch':'synthetic'}
-    if config.get('evaluation_area',1) in (2,3,4):
-        if config['evaluation_area']==4:
+    if config.get('evaluation_area',1) in (2,3,4,'real'):
+        if config['evaluation_area']=='real':
+            from real import make_tasks
+        elif config['evaluation_area']==4:
             from core import make_tasks
         elif config['evaluation_area']==3:
             from area3 import make_tasks
@@ -319,7 +332,7 @@ def argument_parser():
     for flag in ('workers','repeats','retries','timeout-seconds'):
         ap.add_argument('--'+flag,type=int)
     ap.add_argument('--model');ap.add_argument('--effort')
-    ap.add_argument('--evaluation-area',type=lambda x:4 if x=='core' else int(x),choices=(1,2,3,4),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역')
+    ap.add_argument('--evaluation-area',type=lambda x:x if x=='real' else 4 if x=='core' else int(x),choices=(1,2,3,4,'real'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, real: 공개 대화의 맥락·상호작용 연결')
     mode=ap.add_mutually_exclusive_group()
     mode.add_argument('--prepare-only','--dry-run',action='store_true',help='freeze inputs + prepare dialogue JSONs + code summaries + NA plots; no LLM calls')
     mode.add_argument('--resume',type=Path,help='retry missing/failed judgments from a frozen run')
@@ -333,8 +346,8 @@ def load_config(args):
     config.setdefault('evaluation_area',1)
     if getattr(args,'evaluation_area',None) is not None:config['evaluation_area']=args.evaluation_area
     if config['evaluation_area']=='core':config['evaluation_area']=4
-    if type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4):
-        raise ValueError('evaluation_area must be 1, 2, 3, 4 or core')
+    if config['evaluation_area']!='real' and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4)):
+        raise ValueError('evaluation_area must be 1, 2, 3, 4, core or real')
     for key in ('model','effort','workers','repeats','retries','timeout_seconds'):
         if getattr(args,key) is not None:config[key]=getattr(args,key)
     for key in ('counselors','clients'):
