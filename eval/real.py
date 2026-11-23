@@ -4,8 +4,8 @@ import uuid
 AXIS_KEYS = ('client_context', 'client_change', 'counselor_uptake')
 
 
-def make_tasks(docs, repeats):
-    return [dict(id=uuid.uuid4().hex[:20], document=d['id'], kind='real', repeat=r)
+def make_tasks(docs, repeats, kind='real'):
+    return [dict(id=uuid.uuid4().hex[:20], document=d['id'], kind=kind, repeat=r)
             for d in docs for r in range(repeats)]
 
 

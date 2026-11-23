@@ -14,7 +14,11 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict');
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_compact]',x=>x.length),1);
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_items]',x=>x.length),1);
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_compact_items]',x=>x.length),1);
+  for(const version of ['Q3cm_strict_position','Q3cm_strict_items_choice']){
+    assert.equal(await production.$$eval('#matrix-clients input[value='+version+']',x=>x.length),1);
+  }
   assert.equal(await production.$$eval('#matrix-counselors input[value=P3rs_followup]',x=>x.length),1);
+  assert.equal(await production.$$eval('#matrix-counselors input[value=P3rs_dual_plan_scope]',x=>x.length),1);
   await production.click('#matrix-clients-none');await production.click('#matrix-clients input[value=Q3cm_strict_items]');await production.click('#matrix-clients input[value=Q3cm_strict_compact_items]');
   await production.click('#matrix-counselors-none');await production.click('#matrix-counselors input[value=P3rs]');await production.click('#matrix-counselors input[value=P3rs_sub_gate]');
   await production.click('#select-none');await production.click('#profiles input');

@@ -84,3 +84,5 @@ def write_guide(run,area,axes,metrics):
 
 from real_metrics import GUIDES as REAL_GUIDES
 GUIDES['real'] = REAL_GUIDES
+from real_strict_metrics import GUIDES as REAL_STRICT_GUIDES
+GUIDES['real_strict'] = REAL_STRICT_GUIDES

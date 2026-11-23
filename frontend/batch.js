@@ -213,7 +213,8 @@ window.serverRows=function(root,changed){
     $('mode').replaceChildren(new Option('독립 대화 · 내면 제공/미제공','versions'),
       ...(options.compare.versions||[options.compare.version]).map(v=>new Option('공통 생성 후 분기 · '+v.label,'compare:'+v.id)));
     if([...$('mode').options].some(o=>o.value===previousMode))$('mode').value=previousMode;
-    newServers.setLocal(options.vllm_url);currentServers.setLocal(options.vllm_url);newServers.set(restoredServers());$('model').replaceChildren(...options.models.map(m=>new Option(m,m)));$('model').value=options.model;
+    newServers.setLocal(options.vllm_url);currentServers.setLocal(options.vllm_url);newServers.set(restoredServers());
+    modelPicker($('model')).presets(options.models, draft.data.fields?.model ?? options.model);
     $('temperature').value=options.generation.temperature;$('max-tokens').value=options.generation.max_tokens;
     $('counselor').replaceChildren(...options.counselors.map(c=>new Option(c.label,c.id)));$('counselor').value=options.compare.counselor;$('counselor').onchange();
     $('fork-turn').value=options.compare.fork_turn;

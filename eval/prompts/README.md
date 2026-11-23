@@ -27,3 +27,14 @@
 ## real · 공개 대화의 맥락 반영과 상호작용 연결
 
 `--evaluation-area real` / config `"evaluation_area": "real"`. `real/common.md` + `real/dialogue.md`를 한 호출에 결합합니다. 세 가지 0~2 연결 축, 평가 기회/판단 불가, 명확한 문제 사건을 공개 발화만으로 평가합니다. 스키마는 `real_schema.py`, 집계는 `real_metrics.py`입니다. 내면이나 프로필은 평가 입력에 포함하지 않습니다.
+
+- [상담scope유형분석](scope/dialogue.md) — 공개 대화 한 편에서 다섯 상담 장면의 발생, 개시, 단계, 마무리, 복귀를 함께 판독한다. [공통 지침](scope/common.md)
+
+### 공개 대화의 엄격 판정
+
+`scope_strict`와 `real_strict`는 각각 scope·real의 공통 지침과 대화 판정 지침을 불러온 뒤 해당 strict 폴더의 dialogue.md를 덧붙인다. 조건을 가린 공개 대화 한 편당 한 번의 호출로 기존 판정과 새 판정을 함께 기록한다.
+
+- scope_strict는 기존 후반 도달 장면을 분모로 구체적 조건과 상대의 응답이 연결되는지 확인한다. 수용과 보류·거절을 동등하게 다룬다. 두 발화 근거는 events.csv와 대화별 평가 결과에 남는다.
+- real_strict는 기존 상담사 반응 반영 2점 장면에서 구체적 확인과 실제 진행 조정을 구분한다. 후속 발화가 없어 채점할 수 없는 장면은 기존 관찰 불가 지표에 남는다. 2점 세부 판정 유효 비율도 함께 확인한다.
+
+실행할 때 `./eval/run.sh --evaluation-area scope_strict` 또는 `./eval/run.sh --evaluation-area real_strict`로 선택한다.

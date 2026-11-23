@@ -17,7 +17,7 @@ from counselor.P3rs_sub.runtime import OBSERVER_SCHEMA, MAIN_SCHEMA, advice_text
 from runtime.experiment_schema import obj, array, enum, TEXT, TURN, validate, wire
 from runtime.cancellation import Cancelled
 from runtime import retry_feedback
-from . import VERSIONS, followup, process, process_ids
+from . import DUAL_PLAN_SCOPE, SCENE_VARIANTS, VERSIONS, followup, process, process_ids, scene
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {
@@ -39,6 +39,16 @@ STAGES = {
     'P3rs_followup': ('ledger','followup','focus_review'),
     'P3rs_full': ('ledger', 'intervention', 'checking', 'review'),
 }
+for version, (family, layer) in SCENE_VARIANTS.items():
+    layer_label = {'guide': '장면 지침', 'scene': '장면 지침·메모', 'plan': '장면 지침·메모·행동 계획'}[layer]
+    LABELS[version] = LABELS[family] + ' / ' + layer_label
+    if version == DUAL_PLAN_SCOPE:
+        LABELS[version] += ' · 다음 행동과 동의 범위 비교'
+    stages = STAGES[family]
+    if family == 'P3rs_dual' and layer in ('scene', 'plan'):
+        stages = ('scene', *stages)
+    STAGES[version] = (*stages, 'plan') if layer == 'plan' else stages
+
 EVIDENCE = obj(turn=TURN, role=enum('counselor', 'client'), quote=TEXT)
 OBSERVE = obj(observations=array(obj(description=TEXT, evidence=array(EVIDENCE, 8)), 8), uncertainty=TEXT)
 UPDATE = obj(event_turn=TURN, status=enum('unconfirmed','asked','answered','deferred'),
@@ -139,13 +149,15 @@ class Variant:
     @retry_feedback.stage('main')
     def run(self, config, session, backend, base_build, emit, cancelled, directory):
         version=self.version
+        family, layer = SCENE_VARIANTS.get(version, (version, None))
+        use_scene = layer in ('scene', 'plan')
         public=copy.deepcopy(session['public_dialogue'])
         settings=copy.deepcopy(session['settings']);freeze(settings)
         prompts=settings['rs_prompt_bundle']
-        modern=process.REVISION in settings['counselor_system_prompt'] and version in ('P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_followup')
+        modern=bool(layer) or process.REVISION in settings['counselor_system_prompt'] and version in ('P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_followup')
         tracking=process_ids if modern else followup
         revised=modern or followup.REVISION in settings['counselor_system_prompt'] and version in ('P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_followup')
-        speech=tracking.speech_schema(SCHEMA,version=='P3rs_dual') if revised else SCHEMA
+        speech=tracking.speech_schema(SCHEMA,family=='P3rs_dual') if revised else SCHEMA
         previous=session.get('counselor_checkpoint') or {}
         if previous and previous.get('version')!=version:
             raise ValueError('다른 상담사 버전의 상태로 계속할 수 없습니다.')
@@ -166,7 +178,7 @@ class Variant:
             with retry_feedback.stage(stage):
                 if cancelled():raise Cancelled('상담사 단계 시작 전 중단')
                 system=settings['counselor_system_prompt'] if main else prompts[stage]
-                if modern:system=process_ids.instructions(system,stage,version=='P3rs_dual')
+                if modern:system=process_ids.instructions(system,stage,family=='P3rs_dual')
                 # user templates are frozen along with the role prompts.
                 user=prompts['user'].replace('{{input}}',json.dumps(data,ensure_ascii=False))
                 stage_id=stage
@@ -201,10 +213,22 @@ class Variant:
                 for o in observations['observations']:retry_feedback.checked('observe',evidence_ok,o['evidence'],public)
                 # No action recommendation, advice or private records enter this handoff.
                 data={**base,'observations':observations}
-            if version in ('P3rs_ledger','P3rs_full','P3rs_followup'):
-                updates=ask('ledger',{**base,'events':tracking.input_events(ledger) if modern else ledger},tracking.LEDGER if modern else LEDGER)
+            if family in ('P3rs_ledger','P3rs_full','P3rs_followup'):
+                ledger_input={**base,'events':tracking.input_events(ledger) if modern else ledger}
+                ledger_schema=tracking.LEDGER if modern else LEDGER
+                if use_scene:
+                    ledger_input['previous_scene_state']=previous.get('scene_state', {'active': [], 'deferred': []})
+                    ledger_schema=obj(**ledger_schema['properties'],scene_state=scene.STATE)
+                updates=ask('ledger',ledger_input,ledger_schema)
                 ledger=retry_feedback.checked('ledger',tracking.apply_updates if revised else update_ledger,ledger,updates['updates'],public)
                 data={**base,'events':tracking.input_events(ledger) if modern else ledger,'followup_events':tracking.summary(ledger)} if revised else {**base,'events':ledger}
+            if use_scene:
+                if family == 'P3rs_ledger':
+                    scene_state = updates['scene_state']
+                else:
+                    scene_input = {**data, 'previous_scene_state': previous.get('scene_state', {'active': [], 'deferred': []})}
+                    scene_state = ask('scene', scene_input, scene.SCOPE_STATE if version == DUAL_PLAN_SCOPE else scene.STATE)
+                data['scene_state'] = scene_state
             if version=='P3rs_followup':
                 plan=ask('followup',data,tracking.PLAN if modern else followup.PLAN)
                 if modern:retry_feedback.checked('followup',tracking.validate_plan,plan,ledger)
@@ -228,7 +252,7 @@ class Variant:
                     for a in h['alternatives']:evidence_ok(a['support']+a['against'],public)
                 hypotheses=result['hypotheses']
                 data={**base,'events':ledger,'hypotheses':hypotheses}
-            if version in ('P3rs_dual','P3rs_full'):
+            if family in ('P3rs_dual','P3rs_full'):
                 candidate_input=copy.deepcopy(data)
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     futures={s:pool.submit(copy_context().run,ask,s,candidate_input,process.candidate_schema(CANDIDATE) if modern and s=='checking' else CANDIDATE) for s in ('intervention','checking')}
@@ -242,6 +266,8 @@ class Variant:
                         if modern and stage=='checking' and c['response_assessment']['event_turn']>sum(m['role']=='client' for m in public):
                             raise ValueError('반응 판단 대상이 공개 대화에 없습니다.')
                 data={**data,'candidates':candidates}
+            if layer == 'plan':
+                data['action_plan'] = ask('plan', data, scene.SCOPE_PLAN if version == DUAL_PLAN_SCOPE else scene.PLAN)
             parsed=ask('draft' if version in ('P3rs_review','P3rs_full') else 'main',data,speech,True)
             retry_feedback.checked(final_stage,validate_speech,parsed,public,speech)
             if modern and version=='P3rs_followup':
@@ -263,7 +289,7 @@ class Variant:
             if observed:
                 row['observer']={**observed,'followed':followed(observed,parsed),'shown':shown}
             if revised:
-                if version=='P3rs_dual':
+                if family=='P3rs_dual':
                     decision=parsed['selection_reason'];selected=decision['selected']
                     if modern:
                         process_ids.validate_decision(parsed,data['candidates'])
@@ -288,6 +314,8 @@ class Variant:
                          'tool_calls':sum(t.get('type')=='tool' for t in traces),'agent_usage':usages}
         checkpoint={'version':version,'records':records+[row],'pending':pending,'unchecked':unchecked,
                     'events':ledger,'hypotheses':hypotheses,'prompt_bundle':prompts}
+        if use_scene:
+            checkpoint['scene_state'] = scene_state
         total={}
         for usage in usages.values():
             for k,v in usage.items():

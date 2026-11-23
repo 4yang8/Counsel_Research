@@ -18,6 +18,8 @@ const {spawn}=require('child_process'),path=require('path'),assert=require('node
   await page.$eval('#master-controller',e=>e.open=true);
   await page.waitForFunction(()=>!document.querySelector('#master-load').disabled);
   await page.click('#master-load');
+  await page.select('#master-model','');
+  await page.type('input[aria-label="생성 모델 ID 직접 입력"]','local/custom-master-model');
   await set('master-temperature','0.35');await set('master-seed','123');await set('master-count','2');
   await page.waitForFunction(()=>document.querySelectorAll('.master-target').length===3 && !document.querySelector('#master-start').disabled);
   assert((await page.$eval('#master-targets',e=>e.textContent)).includes('조건 차이'));
@@ -32,7 +34,7 @@ const {spawn}=require('child_process'),path=require('path'),assert=require('node
   await finished();let saved=await sessions();assert(saved.every(s=>s.steps.length===2));assert.equal(new Set(saved.map(s=>s.session_id)).size,3);
   const baseline=saved[0].settings;
   for(let i=0;i<3;i++){
-   const s=saved[i];assert.equal(s.settings.system_prompt,prompts[i]);assert.equal(s.settings.generation.temperature,.35);assert.equal(s.settings.generation.seed,123);
+   const s=saved[i];assert.equal(s.connection.model,'local/custom-master-model');assert.equal(s.settings.system_prompt,prompts[i]);assert.equal(s.settings.generation.temperature,.35);assert.equal(s.settings.generation.seed,123);
    assert.deepEqual(s.settings.scenario,baseline.scenario);assert.deepEqual(s.settings.messages,baseline.messages);
    assert.equal(s.settings.comparison.schedule,'sequential');assert(s.steps.every(step=>step.comparison.batch_id===s.settings.comparison.batch_id));
    assert(!(await (await frameAt(i)).evaluate(()=>LabPane.status().reserved)));

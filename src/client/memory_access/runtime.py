@@ -33,6 +33,8 @@ LABELS['Q3cm_strict'] = '관련 경험 전수 검토 · 반응/표현 분리 · 
 LABELS['Q3cm_strict_compact'] = 'strict 기반 · 핵심 내면만 간결 기록 · 표현 근거 통합'
 LABELS['Q3cm_strict_items'] = 'strict 기반 · 비공개 항목 라우팅 · 공개/보류 횟수 관리'
 LABELS['Q3cm_strict_compact_items'] = 'strict 간결 기록 · 비공개 항목 라우팅 · 공개/보류 횟수 관리'
+LABELS['Q3cm_strict_position'] = 'strict 기반 · 제안과 해석에 대한 실제 입장 범위'
+LABELS['Q3cm_strict_items_choice'] = 'strict items 기반 · 재검토 계기와 선택에 미친 영향'
 DEFAULTS = dict(top_k=3, oracle_turns=[], oracle_plan={}, seed=None, input_char_limit=240000,
                 embedding_backend='local', embedding_path=MODEL_PATH, embedding_device='auto',
                 embedding_url='', embedding_model='Qwen/Qwen3-Embedding-4B', embedding_timeout=120)

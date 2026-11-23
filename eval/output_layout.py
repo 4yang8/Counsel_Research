@@ -9,13 +9,15 @@ KST = timezone(timedelta(hours=9))
 
 
 def area_label(area):
+    if area in ('real_strict','scope_strict'): return area_label(area.removesuffix('_strict'))+'_strict'
+    if area=='scope': return '상담scope유형분석'
     if area=='real': return 'real평가영역'
     return '핵심평가영역' if area in (4,'core') else f'평가영역{area}'
 
 
 def reserve_run(parent, area, now=None):
-    if area not in (1, 2, 3, 4, 'core', 'real'):
-        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core) 또는 real이어야 합니다.')
+    if area not in (1, 2, 3, 4, 'core', 'real', 'scope', 'real_strict', 'scope_strict'):
+        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core), real, scope, real_strict, scope_strict 중 하나여야 합니다.')
     stamp = (now or datetime.now(KST)).astimezone(KST).strftime('%Y%m%d_%H%M%S')
     base = f'{stamp}_{area_label(area)}'
     parent = Path(parent)
@@ -81,7 +83,8 @@ def write_targets(run, manifest, docs, task_rows=None):
     lines += ['', '## 그래프', '',
               f'- `{AXIS_DIR}/`: 같은 평가축에서 여러 조합 비교.',
               f'- `{COMBO_DIR}/`: 같은 조합의 여러 평가축을 한 이미지에서 비교.',
-              '- 동일 조합의 배치가 여러 개면 배치별로 별도 그림을 저장하며 합쳐 평균 내지 않습니다.',
+              ('- 같은 조합의 여러 배치는 한 그림 안에서 배치별로 구분합니다.' if area in ('scope','scope_strict') else
+               '- 동일 조합의 배치가 여러 개면 배치별로 별도 그림을 저장하며 합쳐 평균 내지 않습니다.'),
               '- 두 그래프는 동일 집계값을 사용합니다. 평가 불가(N/A)는 0점이 아닙니다.',
               '- 측정 목적·척도·가설 지지 방향과 한계는 평가해석안내.md를 참조하세요.',
               '- 세부 입력·프로필·원본 경로와 설정은 manifest.json, 평가 결과는 report.md와 대화별 JSON에 보존됩니다.']

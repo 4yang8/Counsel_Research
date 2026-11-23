@@ -140,9 +140,9 @@ const fields = ['temperature','top_p','max_tokens','seed','system_prompt'];
 const pretty = value => JSON.stringify(value, null, 2);
 function notice(text='') { $('notice').textContent=text; $('notice').hidden=!text; }
 function settings() { return {model:$('model-select').value,thinking_mode:$('thinking-mode').value,system_prompt:$('system_prompt').value,generation:{temperature:Number($('temperature').value),top_p:Number($('top_p').value),max_tokens:Number($('max_tokens').value),seed:$('seed').value===''?null:Number($('seed').value)}}; }
+const labModelPicker=modelPicker($('model-select'));
 function selectModel(value) {
-  if(![...$('model-select').options].some(option=>option.value===value))$('model-select').add(new Option(value,value));
-  $('model-select').value=value;$('model').textContent=value;
+  labModelPicker.set(value);$('model').textContent=value;
 }
 function independent() { return $('trial-mode').value==='independent'; }
 const inputBlocks=()=>Object.fromEntries([...document.querySelectorAll('[data-block]')].map(input=>[input.dataset.block,input.checked]));
@@ -330,7 +330,7 @@ function syncConditions() {
   $('profile-context-mode').disabled=busy || frozen;
   $('experiment-version').disabled=settingsLoading || busy || !!window.Paired?.hasSession;
   for(const id of ['temperature','top_p','max_tokens','seed'])$(id).disabled=busy || !!window.Paired?.hasSession;
-  $('model-select').disabled=busy || frozen;$('thinking-mode').disabled=busy || frozen;
+  $('model-select').disabled=labModelPicker.input.disabled=busy || frozen;$('thinking-mode').disabled=busy || frozen;
   updateProfileExposure();
   syncClientVersionUI();
   window.PromptEditors?.sync();
@@ -600,7 +600,7 @@ document.addEventListener('lab-prompt-applied',event=>{
   if(value.version==='basic' && value.kind==='system')config.system_prompt=value.content;
 });
 $('profile-context-mode').onchange=editorChanged;
-$('model-select').onchange=()=>{selectModel($('model-select').value);updatePreview();};
+$('model-select').oninput=()=>{$('model').textContent=$('model-select').value;updatePreview();};
 $('thinking-mode').onchange=updatePreview;
 for(const input of document.querySelectorAll('[data-block]'))input.addEventListener('change',editorChanged);
 $('experiment-version').onchange=async()=>{

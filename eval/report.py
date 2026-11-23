@@ -169,7 +169,10 @@ def generate(run):
 
     run = Path(run)
     manifest = read(run/'manifest.json')
-    if manifest.get('config',{}).get('evaluation_area')=='real':
+    if manifest.get('config',{}).get('evaluation_area') in ('scope','scope_strict'):
+        from scope_report import generate as generate_scope
+        return generate_scope(run)
+    if manifest.get('config',{}).get('evaluation_area') in ('real','real_strict'):
         from real_report import generate as generate_real
         return generate_real(run)
     if manifest.get('config',{}).get('evaluation_area',1)==4:

@@ -55,8 +55,8 @@ printf 'Tensor parallel size: %s\nGPU memory utilization: %s\nMax sequences: %s\
   "${MAX_NUM_SEQS:-64}" "${MAX_MODEL_LEN:-32768}"
 
 # Leave more of the memory budget for KV cache and reduce per-request buffers.
-exec vllm serve nvidia/Qwen3.8-Flash-Next-NVFP4-QAD \
-  --served-model-name "${SERVED_MODEL_NAME:-nvidia/Qwen3.8-Flash-Next-NVFP4-QAD}" \
+exec vllm serve nvidia/Qwen3.8-Flash-Next-NVFP4 \
+  --served-model-name "${SERVED_MODEL_NAME:-nvidia/Qwen3.8-Flash-Next-NVFP4}" \
   --host 0.0.0.0 \
   --port "${PORT:-8002}" \
   --max-model-len "${MAX_MODEL_LEN:-32768}" \

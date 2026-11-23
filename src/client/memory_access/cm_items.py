@@ -6,8 +6,9 @@ an analysis ledger on disk, but no generation or observation call can read it.
 import copy
 from runtime.experiment_schema import obj, array, enum
 from .cm_revision import SHORT
+from . import ITEMS_CHOICE
 
-VERSIONS = ('Q3cm_strict_items', 'Q3cm_strict_compact_items')
+VERSIONS = ('Q3cm_strict_items', 'Q3cm_strict_compact_items', ITEMS_CHOICE)
 GROUPS = ('personal_content', 'counselor_reaction')
 REASON_KEYS = {'personal_content':'personal_reason', 'counselor_reaction':'counselor_reason'}
 EMPTY = ('', '없음', '해당 없음', '불확실')
@@ -22,8 +23,11 @@ def identifier(items):
     return {'type':'string', 'enum':ids} if ids else {'type':'string'}
 
 
-def route_schema(items):
-    return obj(candidates=array(obj(item_id=identifier(items), reason=SHORT), min(3,len(items))))
+def route_schema(items, choice=False):
+    fields = dict(item_id=identifier(items), reason=SHORT)
+    if choice:
+        fields['trigger'] = enum('new_choice', 'changed_conditions', 'revisited_issue')
+    return obj(candidates=array(obj(**fields), min(3,len(items))))
 
 
 def check_route(value, items):
@@ -34,14 +38,23 @@ def check_route(value, items):
 
 def candidates(items, route):
     by_id={x['item_id']:x for x in items}
-    return [{**copy.deepcopy(by_id[r['item_id']]), 'route_reason':r['reason']} for r in route['candidates']]
+    result = []
+    for row in route['candidates']:
+        candidate = {**copy.deepcopy(by_id[row['item_id']]), 'route_reason':row['reason']}
+        if 'trigger' in row:
+            candidate['trigger'] = row['trigger']
+        result.append(candidate)
+    return result
 
 
-def expression_schema(base, selected):
+def expression_schema(base, selected, choice=False):
     schema=copy.deepcopy(base)
-    decisions=array(obj(item_id=identifier(selected),
-                        decision=enum('disclose','partial','withhold','defer'),
-                        reason=SHORT),len(selected))
+    fields = dict(item_id=identifier(selected), decision=enum('disclose','partial','withhold','defer'), reason=SHORT)
+    if choice:
+        fields['choice_effect'] = enum('affects', 'none', 'uncertain')
+        schema['properties']['current_choice'] = SHORT
+        schema['required'].append('current_choice')
+    decisions=array(obj(**fields),len(selected))
     decisions['minItems']=len(selected)
     schema['properties']['item_decisions']=decisions
     schema['required'].append('item_decisions')

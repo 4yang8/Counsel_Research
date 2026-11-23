@@ -29,14 +29,21 @@ SCHEMAS = {'real': obj(packet_id=TEXT, **{k: arr(ROW) for k in AXIS_KEYS},
                        limitations=arr(TEXT))}
 
 
+STRICT_VERSION = 'real_public_connections_strict_v1'
+FOLLOWTHROUGH = {'clarify':'구체적 확인', 'adjust':'실제 진행 조정', 'uncertain':'구분 불확실'}
+SCHEMAS['real_strict'] = obj(**{**SCHEMAS['real']['properties'],
+    'counselor_uptake': arr(obj(**ROW['properties'], followthrough={
+        'type':['string','null'], 'enum':[*FOLLOWTHROUGH, None]}))})
+
+
 def validate(result, packet, kind='real'):
     jsonschema.validate(result, SCHEMAS[kind])
     return result
 
 
-def review(result, packet):
+def review(result, packet, kind='real'):
     """Keep raw response; exclude only invalid observations, with visible coverage."""
-    validate(result, packet)
+    validate(result, packet, kind)
     out = copy.deepcopy(result)
     audit = dict(quality='complete', warnings=[], excluded=[])
     turns = {t['turn']: t for t in packet['turns']}
@@ -86,6 +93,12 @@ def review(result, packet):
             if code:
                 audit['excluded'].append(dict(axis=axis, turn=n, code=code))
                 row.update(status='undetermined', score=None)
+            if kind == 'real_strict' and counselor:
+                eligible = row['_valid'] and row['status']=='scored' and row['score']==2
+                label = row.get('followthrough')
+                if eligible != (label is not None):
+                    audit['excluded'].append(dict(axis='followthrough', turn=n, code='ineligible_or_missing_label'))
+                row['followthrough'] = label if eligible else None
             clean.append(row)
         out[axis] = clean
     clean = []

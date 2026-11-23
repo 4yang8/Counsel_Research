@@ -183,7 +183,8 @@
   $('export-blind').onclick=()=>download(true);$('export-raw').onclick=()=>download(false);
   async function init(){config=await api('/api/config');const versions=await api('/api/versions');const cs=await api('/api/paired/counselor');
     defaultScenario=config.scenario;$('scenario').value=JSON.stringify(freshScenario(defaultScenario.profile),null,2);restoreEndpoint(config.vllm_url||'http://127.0.0.1:18001/v1');
-    const opts=await api('/api/q3p6/options');researchProfile=opts.research_profile;$('intent-probe-template').value=opts.intent_probe_template;$('intent-target-prompt').textContent=opts.intent_target_prompt;$('intervention-prompt').textContent=opts.intervention_prompt;const models=opts.models;for(const m of models)$('model').append(new Option(typeof m==='string'?m:m.label,typeof m==='string'?m:m.id));if(![...$('model').options].some(o=>o.value===config.model))$('model').append(new Option(config.model,config.model));$('model').value=config.model;
+    const opts=await api('/api/q3p6/options');researchProfile=opts.research_profile;$('intent-probe-template').value=opts.intent_probe_template;$('intent-target-prompt').textContent=opts.intent_target_prompt;$('intervention-prompt').textContent=opts.intervention_prompt;
+    modelPicker($('model')).presets([...new Set([...opts.models,config.model])],config.model);
     $('temperature').value=config.generation.temperature;$('tokens').value=config.generation.max_tokens;
     $('counselor-prompt').value=cs.versions.find(v=>v.id==='Q3p6_counsel').system_prompt;
     const ps=await api('/api/profiles');profiles=ps.profiles;profiles.forEach((p,i)=>$('profile').append(new Option(p.profile.profile_id||p.filename||String(i),String(i))));

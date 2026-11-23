@@ -19,6 +19,7 @@ from .memory import chunk, encode
 from .inner_router import route, main_source
 from . import cm_revision as v2
 from . import cm_items
+from . import STRICT_POSITION, ITEMS_CHOICE
 
 ROOT=Path(__file__).resolve().parent.parent
 STAGES={
@@ -30,6 +31,7 @@ STAGES.update({'Q3'+v:stages for v,stages in list(STAGES.items())})
 STAGES['Q3cm_state']=('refresh','state')
 STAGES['Q3cm_strict']=('refresh','reaction','expression','state')
 STAGES['Q3cm_strict_compact']=STAGES['Q3cm_strict']
+STAGES[STRICT_POSITION]=STAGES['Q3cm_strict']
 for _version in cm_items.VERSIONS:
     STAGES[_version]=('refresh','item_route','reaction','expression','state','item_update')
 PP=STANCE_STAGE['function']['parameters']['properties']['private_position']['properties']
@@ -104,7 +106,7 @@ class CompareRuntime(MemoryRuntime):
         self.kind=version[2:] if version.startswith('Q3cm') else version
         self.compact=version in ('Q3cm_strict_compact','Q3cm_strict_compact_items')
         self.itemized=version in cm_items.VERSIONS
-        if self.compact or self.itemized:self.kind='cm_strict'
+        if self.compact or self.itemized or version == STRICT_POSITION:self.kind='cm_strict'
         if self.kind=='cm_tools':self.TOOLS.append(copy.deepcopy(READ))
         if self.kind in ('cm_split','cm_full','cm_strict'):
             self.TOOLS.append(tool('choose_client_expression','이미 형성한 실제 반응을 바꾸지 않고 이번 표현을 결정합니다.',EXPRESSION))
@@ -122,10 +124,12 @@ class CompareRuntime(MemoryRuntime):
 
     def execute(self,config,payload,client,upstream,frames,inspect,emit,cancelled,original,base_build,mode,runtime):
         body=config['_request_body']
-        improved=v2.REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict')
+        position = self.version == STRICT_POSITION
+        choice = self.version == ITEMS_CHOICE
+        improved=position or choice or (v2.REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict'))
         compact=improved and self.compact
         itemized=improved and self.itemized
-        revised=REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict')
+        revised=improved or (REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict'))
         if self.kind=='cm' and not revised:
             return super().execute(config,payload,client,upstream,frames,inspect,emit,cancelled,original,base_build,mode,runtime)
         started=time.monotonic();options=body['memory_options']
@@ -240,7 +244,7 @@ class CompareRuntime(MemoryRuntime):
                 if itemized:
                     eligible=[x for x in item_history if x['status']!='disclosed']
                     if eligible:
-                        item_route=ask('item_route',{**data,'private_items':eligible},cm_items.route_schema(eligible),
+                        item_route=ask('item_route',{**data,'private_items':eligible},cm_items.route_schema(eligible, choice),
                                        checker=lambda x:cm_items.check_route(x,eligible))
                     item_candidates=cm_items.candidates(eligible,item_route)
                     data['item_candidates']=item_candidates
@@ -254,6 +258,10 @@ class CompareRuntime(MemoryRuntime):
                 if self.kind in ('cm_split','cm_full','cm_strict'):
                     reaction_schema=(v2.cognitive_schema(REACTION,known_ids,ctx['turn'],self.kind=='cm_strict') if improved
                                      else with_links(REACTION) if revised else REACTION)
+                    if position:
+                        reaction_schema['properties']['current_position'] = array(
+                            obj(target=v2.SHORT, accepted_scope=v2.SHORT, remaining_position=v2.SHORT), 1)
+                        reaction_schema['required'].append('current_position')
                     reaction=ask('reaction',data,reaction_schema,
                                  checker=(lambda x:v2.check_links(x,known_ids,ctx['turn'],self.kind=='cm_strict')) if improved else None)
                     expression_schema=copy.deepcopy(EXPRESSION)
@@ -261,7 +269,7 @@ class CompareRuntime(MemoryRuntime):
                         expression_schema['properties']['expression_basis']=TEXT
                         expression_schema['required'].append('expression_basis')
                     if improved: expression_schema=v2.expression_schema(EXPRESSION, separate_basis=not compact)
-                    if itemized:expression_schema=cm_items.expression_schema(expression_schema,item_candidates)
+                    if itemized:expression_schema=cm_items.expression_schema(expression_schema,item_candidates,choice)
                     expressed=ask('expression',{**data,'current_reaction':reaction},expression_schema,'choose_client_expression','main',
                                   checker=(lambda x:cm_items.check_decisions(x,item_candidates)) if itemized else None)
                     staged={'appraisal':reaction['appraisal'],'turn_goal':expressed['turn_goal'],'response_plan':expressed['response_plan'],
@@ -272,6 +280,8 @@ class CompareRuntime(MemoryRuntime):
                             staged['response_plan']['reason'] += '\n표현 선택 근거: '+expressed['expression_basis']
                     if improved and self.kind=='cm_strict':staged['experience_review']=reaction['experience_review']
                     if itemized:staged['item_decisions']=expressed['item_decisions']
+                    if position:staged['current_position']=reaction['current_position']
+                    if choice:staged['current_choice']=expressed['current_choice']
                 else:
                     staged=ask('inner',data,inner_schema,'stage_client_update','main',body['system_prompt'],
                                checker=(lambda x:v2.check_links(x,known_ids,ctx['turn'])) if improved else None)

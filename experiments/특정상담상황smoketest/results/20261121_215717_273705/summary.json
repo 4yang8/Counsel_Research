@@ -1,0 +1,126 @@
+[
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "써보시는 게 부담스러우면, 쓰고 싶지 않은 마음 자체도 적어두셔도 괜찮아요.",
+    "move": "suggest"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 2,
+    "utterance": "네, 그렇게 시작해 보면 좋겠어요. 혹시 그 한 줄을 적을 때 어떤 마음일 것 같으세요?",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "네, 써보시고 오시면 그때 같이 볼게요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 1,
+    "utterance": "써보실 때 어떤 게 올라올 것 같으세요?",
+    "move": "explore"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "네, 편하게 해보세요. 다음에 그 한 줄 들고 오시면 같이 보면 돼요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "한 줄이면 충분해요. 느낌이 남았다는 것만 적어도 돼요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 1,
+    "utterance": "써보신다고 하시니까 그 한 줄이 어떤 모습으로 올지 궁금하네요. 쓰시면서 혹시 어려운 부분이 있으면 말씀해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 2,
+    "utterance": "네, 직접 고르신 한 줄이면 충분해요. 다음에 가져오시면 같이 볼게요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 3,
+    "utterance": "그렇게 하시면 될 것 같아요. 한 줄이든 안 쓴 거든, 가져오신 대로 같이 보면 돼요.",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "네, 써보시겠다고 하셔서 좋아요. 그 한 줄이 나중에 어떤 얼굴로 나타날지 궁금해지네요.",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 2,
+    "error": "ValueError: 공개 반응 갱신 대상이 없거나 중복됐습니다."
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "네, 편하게요. 어떤 말이 떠올라도 그냥 적어두시면 될 것 같아요.",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 1,
+    "utterance": "네, 써보신다고 하시니 마음이 좀 열리시는 것 같아요. 그 한 줄에는 어떤 걸 적게 될 것 같으세요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "네, 써보신다고 하시니까 좋아요. 혹시 어떤 걸 적으면 좋겠다고 떠오르는 게 있어요?",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "한 줄에 뭘 적으면 좋을까요? 그날 뭐가 알고 싶으셨어요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 1,
+    "utterance": "그 느낌이 남을 때, 몸이나 기분에서 어떤 식으로 느껴져요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 2,
+    "utterance": "네, 그렇게 한 줄 남기는 게 다음에 다시 떠올릴 때 도움이 될 수 있을 것 같아요.",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 3,
+    "error": "ValueError: 후속 메모에 없는 공개 턴을 인용했습니다."
+  }
+]

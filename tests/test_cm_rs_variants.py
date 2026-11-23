@@ -15,7 +15,7 @@ from test_lab import fixture, close, post
 from client.memory_access import CM_VERSIONS
 from client.memory_access.runtime import load
 from client.memory_access.cm_runtime import memory_access, merge_state
-from counselor.rs_variants import VERSIONS as RS_VERSIONS
+from counselor.rs_variants import SCENE_VARIANTS, VERSIONS as RS_VERSIONS
 from counselor.rs_variants.runtime import update_ledger, commit_ledger, freeze
 from runtime import profile_batch
 
@@ -140,9 +140,17 @@ class VariantModel(BaseHTTPRequestHandler):
                                                    'influence':'오류','evidence_turns':[turn]}]
         if 'candidates' in props and 'private_items' in source:
             value={'candidates':[{'item_id':i['item_id'],'reason':'현재 질문과 관련'} for i in source['private_items'][:3]]}
+            if 'trigger' in props['candidates']['items']['properties']:
+                for row in value['candidates']:row['trigger']='new_choice'
+                if turn==3:value['candidates']=[]
+        if 'current_position' in props and latest:
+            value['current_position']=[{'target':'메모 작성','accepted_scope':'혼자 쓰기','remaining_position':'공유는 미정'}]
         if 'item_decisions' in props:
             value['item_decisions']=[{'item_id':i['item_id'],'decision':('disclose','withhold','defer')[n%3],
                                       'reason':'현재 공개 맥락의 근거'} for n,i in enumerate(source['item_candidates'])]
+            if 'current_choice' in props:
+                value['current_choice']='혼자 쓰기'
+                for row in value['item_decisions']:row['choice_effect']='affects'
         if 'new_items' in props:
             value={'observations':[{'item_id':i['item_id'],'extent':'none','disclosed_content':'없음','evidence':'없음'}
                                     for i in source['item_candidates']],
@@ -182,6 +190,18 @@ class VariantModel(BaseHTTPRequestHandler):
                 del update['open_questions'];del update['closed_questions']
                 update.update(question_updates=[],question_closures=[],new_questions=[])
             value={'updates':[update] if update else []} if 'updates' in props else update
+        if 'scene_state' in props or 'active' in props:
+            state = {'active': [{'kind': 'task_scope', 'issue': f'공개 사안 {latest}', 'counselor_offer': '개인 기록',
+                                 'client_position': '', 'agreed_scope': '', 'open_point': '범위'}] if latest else [], 'deferred': []}
+            if state['active'] and 'active' in props and 'agreement_basis' in props['active']['items']['properties']:
+                state['active'][0].update(agreement_basis='', pending_result='메모를 해 본 결과')
+            if 'scene_state' in props:
+                value['scene_state'] = state
+            else:
+                value = state
+        if 'scope_decision' in props:
+            value.update(proposed_action='메모 공동 검토', scope_decision='offer_choice',
+                         next_action='함께 검토하고 싶은지 선택을 열어 둔다.')
         if name:
             delta={'tool_calls':[{'index':0,'id':'call_'+uuid.uuid4().hex,'type':'function','function':{'name':name,'arguments':json.dumps(value,ensure_ascii=False)}}]}
             finish='tool_calls'
@@ -266,6 +286,35 @@ class VariantPipelineTests(unittest.TestCase):
                     self.assertTrue(provided['records'][-1]['inner']['experience_links'])
                     self.assertEqual(withheld['records'][-1]['inner']['experience_links'],[])
                 if version=='Q3cm_tools':self.assertTrue(withheld['records'][-1]['retrievals'])
+
+    def test_position_and_item_choice_handoffs_in_both_branches(self):
+        for version in ('Q3cm_strict_position','Q3cm_strict_items_choice'):
+            job=self.job(version)
+            self.assertEqual(job['status'],'completed',job['rows'])
+            for branch in ('provided','withheld'):
+                records=self.detail(job,branch)['records']
+                rec=records[-1]
+                stages={s['stage']:s for s in rec['pipeline']['stages']}
+                if version=='Q3cm_strict_position':
+                    position=rec['inner']['current_position']
+                    self.assertEqual(position[0]['remaining_position'],'공유는 미정')
+                    self.assertEqual(stages['expression']['input']['current_reaction']['current_position'],position)
+                    self.assertEqual(stages['utterance']['input']['current_inner']['current_position'],position)
+                else:
+                    self.assertEqual(stages['utterance']['input']['current_inner']['current_choice'],'혼자 쓰기')
+                    self.assertEqual(rec['inner']['item_decisions'],[])
+                    if branch=='provided':
+                        previous=records[-2]
+                        previous_stages={s['stage']:s for s in previous['pipeline']['stages']}
+                        candidate=previous_stages['expression']['input']['item_candidates'][1]
+                        self.assertEqual(candidate['trigger'],'new_choice')
+                        decision=previous['inner']['item_decisions'][1]
+                        self.assertEqual((decision['decision'],decision['choice_effect']),('withhold','affects'))
+                        self.assertEqual(previous['item_observation']['observations'][1]['extent'],'none')
+                        self.assertTrue(stages['item_route']['input']['private_items'])
+                    else:
+                        self.assertEqual(rec['item_input'],[])
+                        self.assertNotIn('item_route',stages)
 
     def test_compact_strict_keeps_review_and_only_one_expression_reason(self):
         job=self.job('Q3cm_strict_compact')
@@ -422,6 +471,32 @@ class VariantPipelineTests(unittest.TestCase):
                 self.assertIn('pipeline',row)
                 stages=row['pipeline']['stages'];names=[s.get('stage') for s in stages]
                 self.assertNotIn('SECRET_T',json.dumps(stages,ensure_ascii=False))
+                if version in SCENE_VARIANTS:
+                    family, layer = SCENE_VARIANTS[version]
+                    by_stage = {s['stage']: s for s in stages}
+                    main = by_stage['main']['input']
+                    expected = {'ledger', 'main'} if family == 'P3rs_ledger' else {'intervention', 'checking', 'main'}
+                    if layer in ('scene', 'plan'):
+                        updater = 'ledger' if family == 'P3rs_ledger' else 'scene'
+                        expected.add(updater)
+                        self.assertEqual(by_stage[updater]['input']['previous_scene_state']['active'][0]['issue'], '공개 사안 1')
+                        self.assertEqual(main['scene_state'], session['counselor_checkpoint']['scene_state'])
+                        self.assertEqual(main['scene_state']['active'][0]['issue'], '공개 사안 2')
+                        if family == 'P3rs_dual':
+                            for candidate in ('intervention', 'checking'):
+                                self.assertEqual(by_stage[candidate]['input']['scene_state'], main['scene_state'])
+                    else:
+                        self.assertNotIn('scene_state', main)
+                    if layer == 'plan':
+                        expected.add('plan')
+                        self.assertEqual(main['action_plan'], by_stage['plan']['output'])
+                        self.assertEqual(by_stage['plan']['input'].get('candidates'), main.get('candidates'))
+                        if version=='P3rs_dual_plan_scope':
+                            self.assertEqual(by_stage['plan']['input']['scene_state']['active'][0]['pending_result'],'메모를 해 본 결과')
+                            self.assertEqual(main['action_plan']['scope_decision'],'offer_choice')
+                            self.assertNotEqual(main['action_plan']['next_action'],main['action_plan']['proposed_action'])
+                    self.assertEqual(set(names), expected)
+                    self.assertEqual(row['pipeline']['llm_calls'], len(expected))
                 if version=='P3rs_sub_gate':
                     first=session['counselor_checkpoint']['records'][0]
                     self.assertEqual(first['observer']['recommend'],'continue')

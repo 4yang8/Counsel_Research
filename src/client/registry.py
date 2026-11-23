@@ -8,7 +8,7 @@ from project_paths import PROJECT_ROOT
 HERE = PROJECT_ROOT
 NAMES = ('basic', 'state_summary', 'Q1', 'Q1_s1', 'Q1_s2', 'Q1a', 'Q2', 'Q2a', 'Q2a_variant_context', 'Q2a_trait_background', 'Q2a_prefill_test', *MEMORY_EXPERIMENTS, *PAPER_VERSIONS, *MEMORY_ACCESS_VERSIONS)
 MODEL_CHOICES = ('google/gemma-4-31B-it', 'Qwen/Qwen3.8-27B', 'Qwen/Qwen3.8-27B-FP8',
-                 'Qwen/Qwen3.8-Flash-Next-FP8',
+                 'Qwen/Qwen3.8-Flash-Next-FP8', 'nvidia/Qwen3.8-Flash-Next-NVFP4',
                  'bottlecapai/ThinkingCap-Qwen3.8-27B-FP8',
                  'ukisai/Swift-1.5-Qwen3.8-27b')
 OPTIONAL_BLOCKS = ('system', 'task', 'profile', 'dialogue')
@@ -86,9 +86,9 @@ def configure(config, body):
     if selected_version in CLAIM_EXPERIMENTS:
         body['claim_memory_condition'] = claim_condition(selected_version, body)
     model = body.get('model', config['model'])
-    if not isinstance(model, str) or model not in (*MODEL_CHOICES, config['model']):
-        raise ValueError('지원하지 않는 모델 선택입니다.')
-    config['model'] = model
+    if not isinstance(model, str) or not model.strip() or not model.strip().isprintable():
+        raise ValueError('서버에 등록된 모델 ID를 입력하세요.')
+    config['model'] = model.strip()
     thinking = body.get('thinking_mode', 'default')
     if thinking not in ('default', 'on', 'off'):
         raise ValueError('thinking_mode는 default/on/off여야 합니다.')

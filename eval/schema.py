@@ -28,6 +28,9 @@ PRIVATE=obj(packet_id=TEXT,
         reflection_score=SCORE,dynamics=enum('maintained','changed','undetermined'),
         grounding_score=SCORE,**REASON)),limitations=arr(TEXT))
 SCHEMAS={'public':PUBLIC,'private':PRIVATE}
+import scope_analysis
+SCHEMAS['scope']=scope_analysis.SCHEMA
+SCHEMAS['scope_strict']=scope_analysis.STRICT_SCHEMA
 from real_schema import SCHEMAS as REAL_SCHEMAS
 SCHEMAS.update(REAL_SCHEMAS)
 from core_schema import SCHEMAS as CORE_SCHEMAS
@@ -39,7 +42,9 @@ SCHEMAS.update(AREA3_SCHEMAS)
 
 
 def validate(result,packet,kind):
-    if kind=='real':
+    if kind in ('scope','scope_strict'):
+        return scope_analysis.validate(result,packet,kind)
+    if kind in ('real','real_strict'):
         from real_schema import validate as validate_real
         return validate_real(result,packet,kind)
     if kind.startswith('core_'):

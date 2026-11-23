@@ -5,8 +5,8 @@
   let catalog=[],job=null,busy=false,serial=0,artifactKey='';
   const draft=formSettings('evaluation-settings-v1',$('settings'));let ready=false;
   function saveSettings(){if(ready)draft.save(Object.fromEntries(['clients','counselors','batches'].map(id=>[id,checked(id)])));}
-  const selectedArea=()=> $('evaluation-area').value==='real'?'real':Number($('evaluation-area').value);
-  const areaName=area=>area==='real'?'real 평가영역':area===4?'핵심평가영역':'영역 '+area;
+  const selectedArea=()=> ['scope','real','scope_strict','real_strict'].includes($('evaluation-area').value)?$('evaluation-area').value:Number($('evaluation-area').value);
+  const areaName=area=>area==='scope'?'상담scope유형분석':area==='real'?'real 평가영역':area===4?'핵심평가영역':'영역 '+area;
   const checked=id=>[...$(id).querySelectorAll('input:checked')].map(e=>e.value);
   async function api(path,body){const r=await fetch('/api/evaluation/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Gemma-Request':'1'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||r.statusText);return d;}
   function error(e){$('error').hidden=!e;$('error').textContent=e?.message||'';}
@@ -17,8 +17,8 @@
     const rows=targets(),max=Number($('max-profiles').value)||Infinity,count=rows.reduce((n,r)=>n+Math.min(max,r.profiles),0),missing=latest?checked('clients').length*checked('counselors').length-rows.length:0;
     $('target-summary').textContent=`대상 ${rows.length}개 배치${missing?' · 완료 배치가 없는 조합 '+missing+'개: 선택을 조정하거나 배치를 직접 선택하세요.':''}`;
     $('create').disabled=!rows.length||missing>0;
-    const area=selectedArea(),factor=area==='real'?2:area===3?7:[2,4].includes(area)?3:4;
-    $('estimate').textContent=`${areaName(area)} · ${count}개 프로필 × ${area==='real'?'공개 대화 통합 평가 × 2분기':[2,4].includes(area)?'공통 경험 선정 1회 + 분기 통합 평가 2회':area===3?'공통 경험 선정 1회 + 분기 평가 6회':'공개·내면 평가 × 2분기'} × 반복 ${$('repeats').value} = 최대 ${count*factor*Number($('repeats').value)}회${$('prepare-only').checked?' (이번 실행은 준비만 하므로 LLM 호출 없음)':''}. 자동 처리·캐시·재시도에 따라 달라집니다.`;
+    const area=selectedArea(),factor=['scope','real','scope_strict','real_strict'].includes(area)?2:area===3?7:[2,4].includes(area)?3:4;
+    $('estimate').textContent=`${areaName(area)} · ${count}개 프로필 × ${['scope','real','scope_strict','real_strict'].includes(area)?'공개 대화 통합 평가 × 2분기':[2,4].includes(area)?'공통 경험 선정 1회 + 분기 통합 평가 2회':area===3?'공통 경험 선정 1회 + 분기 평가 6회':'공개·내면 평가 × 2분기'} × 반복 ${$('repeats').value} = 최대 ${count*factor*Number($('repeats').value)}회${$('prepare-only').checked?' (이번 실행은 준비만 하므로 LLM 호출 없음)':''}. 자동 처리·캐시·재시도에 따라 달라집니다.`;
     const table=document.createElement('table'),head=document.createElement('tr');for(const t of ['배치명','내담자 × 상담사','프로필 / 전체 턴 / 분기'])head.append(node('th',t));table.append(head);
     for(const row of rows){const tr=document.createElement('tr');for(const t of [row.id,row.client+' × '+row.counselor,`${row.profiles} / ${row.turns} / ${row.fork_turn}`])tr.append(node('td',t));table.append(tr);}$('targets').replaceChildren(table);}
   async function refresh(initial=false){const data=await api('options');catalog=data.batches;
@@ -34,7 +34,11 @@
     $('stop').disabled=!running||job.status==='stopping';$('resume').disabled=running||(!prepared&&job.status==='completed'&&p.finished===p.total&&p.failed===0);
     const key=job.id+'|'+job.status+'|'+job.artifacts.map(a=>a.name).join(',');if(key===artifactKey)return;artifactKey=key;
     $('artifacts').replaceChildren();$('figures').replaceChildren();$('eval-report').textContent='';
-    for(const item of job.artifacts){if(item.name.endsWith('.png')){const fig=document.createElement('figure'),img=document.createElement('img');img.alt=item.name;img.src=item.url;fig.append(img,node('figcaption',item.name));$('figures').append(fig);}
+    for(const item of job.artifacts){if(item.name.endsWith('.png')){const fig=document.createElement('figure'),img=document.createElement('img');img.alt=item.name;img.src=item.url;
+      if(['scope','scope_strict'].includes(job.config.evaluation_area)){
+        const full=node('a');full.href=item.url;full.target='_blank';full.rel='noopener';full.title='원본 크기로 보기';full.append(img);fig.append(full);
+      }else fig.append(img);
+      fig.append(node('figcaption',item.name));$('figures').append(fig);}
       else{const a=node('a',item.name);a.href=item.url;a.download=item.name;$('artifacts').append(a);if(item.name==='report.md'){const expected=key;fetch(item.url).then(r=>r.text()).then(t=>{if(artifactKey===expected)$('eval-report').textContent=t;}).catch(error);}}}
   }
   async function action(fn){if(busy)return;busy=true;serial++;$('settings').disabled=true;error(null);try{await fn();}catch(e){error(e);}finally{busy=false;$('settings').disabled=false;}}

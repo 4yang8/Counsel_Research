@@ -163,6 +163,7 @@ def make_server(config_path=HERE/'config/app.json',host=None,port=8891,storage_d
                     '/evaluation.js':('evaluation.js','text/javascript'),
                     '/form_settings.js':('form_settings.js','text/javascript'),
                     '/workbench.js':('workbench.js','text/javascript'),
+                    '/model_picker.js':('model_picker.js','text/javascript'),
                     '/batch.js':('batch.js','text/javascript'),'/batch.css':('batch.css','text/css'),
                     '/q3p6':('q3p6.html','text/html; charset=utf-8'),
                     '/q3p6.js':('q3p6.js','text/javascript'),'/q3p6.css':('q3p6.css','text/css'),

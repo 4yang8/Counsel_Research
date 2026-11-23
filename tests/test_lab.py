@@ -440,6 +440,7 @@ def fixture(experiment_version='basic', prompt_editing=False, model_handler=Mode
         import app.prompt_files as prompt_files
         import runtime.user_templates as user_templates
         from counselor import catalog
+        from counselor.rs_variants import VERSIONS as rs_versions
         source = Path(temp.name) / 'prompt_sources'
         for relative in (*catalog.SINGLE_PROMPT_PATHS.values(), 'src/client/state_summary/system.md',
                          *(str(p.relative_to(ROOT)) for v in ('Q3p1','Q3p2','Q3p3','Q3p4','Q3p5','Q3p6') for name in (v,'Q3'+v) for p in (ROOT/'src/client'/name).glob('*.md')),
@@ -463,9 +464,9 @@ def fixture(experiment_version='basic', prompt_editing=False, model_handler=Mode
                          'src/counselor/P3rs_sub/observer.md',
                          *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict').glob('*.md')),
                          *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict_compact').glob('*.md')),
-                         *(str(p.relative_to(ROOT)) for v in ('Q3cm_strict_items','Q3cm_strict_compact_items') for p in (ROOT/'src/client'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in ('Q3cm_strict_items','Q3cm_strict_compact_items','Q3cm_strict_position','Q3cm_strict_items_choice') for p in (ROOT/'src/client'/v).glob('*.md')),
                          *(str(p.relative_to(ROOT)) for v in ('cm','cm_split','cm_temporal','cm_state','cm_tools','cm_review','cm_full') for name in (v,'Q3'+v) for p in (ROOT/'src/client'/name).glob('*.md')),
-                         *(str(p.relative_to(ROOT)) for v in ('P3rs_sub_gate','P3rs_observe','P3rs_ledger','P3rs_tools','P3rs_dual','P3rs_hypothesis','P3rs_review','P3rs_full','P3rs_followup') for p in (ROOT/'src/counselor'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in rs_versions for p in (ROOT/'src/counselor'/v).glob('*.md')),
                          'src/counselor/P3a/guide_agent.md','src/counselor/P3a_s1/guide_agent.md',
                          'src/counselor/P3a_s1/guide_grounded.md'):
             destination = source / relative

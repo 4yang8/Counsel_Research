@@ -27,7 +27,7 @@ ROOT = HERE.parent
 
 
 def implementation():
-    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py','real.py','real_schema.py','real_metrics.py','real_report.py')]
+    files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py','real.py','real_schema.py','real_metrics.py','real_strict_metrics.py','real_report.py','scope_analysis.py','scope_report.py','scope_figures.py')]
     files += sorted((HERE/'prompts').rglob('*.md'))
     return {str(p.relative_to(HERE)):file_hash(p) for p in files}
 
@@ -163,9 +163,9 @@ def judge(run,task,config):
                 result=read(answer_file)
                 validate(result,p,task['kind'])
                 validation={}
-                if task['kind']=='real':
+                if task['kind'] in ('real','real_strict'):
                     from real_schema import review as review_real
-                    _,validation=review_real(result,p)
+                    _,validation=review_real(result,p,task['kind'])
                 if task['kind'] in ('a3_process','a3_counselor','a3_traits'):
                     from area3_validation import review as review3
                     _,validation=review3(result,p,task['kind'])
@@ -175,7 +175,7 @@ def judge(run,task,config):
                     else:
                         from area2_validation import review
                     _,validation=review(result,p)
-                elif task['kind'] in ('anchors','core_anchors') and result.get('packet_id')!=p['packet_id']:
+                elif task['kind'] in ('anchors','core_anchors','scope','scope_strict') and result.get('packet_id')!=p['packet_id']:
                     validation={'quality':'complete','warnings':[{'code':'packet_id_echo_mismatch','returned':result.get('packet_id'),'assigned':p['packet_id']}]}
             save_task(run,task,{'status':'completed','fingerprint':fingerprint,'attempt':attempt,
                                'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
@@ -206,6 +206,15 @@ def stage_progress(label):
 
 
 def rubric_version(config):
+    if config.get('evaluation_area')=='scope_strict':
+        from scope_analysis import STRICT_VERSION as version
+        return version
+    if config.get('evaluation_area')=='scope':
+        from scope_analysis import RUBRIC_VERSION as version
+        return version
+    if config.get('evaluation_area')=='real_strict':
+        from real_schema import STRICT_VERSION as version
+        return version
     if config.get('evaluation_area')=='real':
         from real_schema import RUBRIC_VERSION as version
         return version
@@ -223,8 +232,13 @@ def rubric_version(config):
 
 def rubric_prompts(config):
     area=config.get('evaluation_area',1)
-    if area=='real':
-        return {key:(HERE/f'prompts/real/{name}.md').read_text(encoding='utf-8') for key,name in [('common','common'),('real','dialogue')]}
+    if area in ('real_strict','scope_strict'):
+        base = area.removesuffix('_strict')
+        prompts = rubric_prompts({'evaluation_area':base})
+        supplement = (HERE/'prompts'/area/'dialogue.md').read_text(encoding='utf-8')
+        return {'common':prompts['common'], area:prompts[base]+'\n\n'+supplement}
+    if area in ('real','scope'):
+        return {key:(HERE/f'prompts/{area}/{name}.md').read_text(encoding='utf-8') for key,name in [('common','common'),(area,'dialogue')]}
     if area==4:
         return {('core_'+n if n!='common' else n):(HERE/f'prompts/core/{n}.md').read_text(encoding='utf-8') for n in ('common','anchors','trajectory')}
     names=('common','public','private') if area==1 else ('common','anchors','trajectory') if area==2 else ('common','seeds','process','counselor','traits')
@@ -255,9 +269,12 @@ def prepare(config,args):
             for kind in ('public','private'):
                 tid=uuid.uuid4().hex[:20]
                 tasks.append({'id':tid,'document':doc['id'],'kind':kind,'repeat':repeat})
-    if config.get('evaluation_area')=='real':
+    if config.get('evaluation_area') in ('scope','scope_strict'):
+        from scope_analysis import make_tasks
+        tasks=make_tasks(docs,config['repeats'],config['evaluation_area'])
+    elif config.get('evaluation_area') in ('real','real_strict'):
         from real import make_tasks
-        tasks=make_tasks(docs,config['repeats'])
+        tasks=make_tasks(docs,config['repeats'],config['evaluation_area'])
     elif config.get('evaluation_area',1)==2:
         from area2 import make_tasks
         tasks=make_tasks(docs,config['repeats'])
@@ -298,8 +315,10 @@ def smoke(config, output_dir=None):
               'preflight':preflight(config),'tasks':tasks,
               'prompts':rubric_prompts(config)}
     doc={**p,'id':'synthetic','client':'synthetic','counselor':'synthetic','batch':'smoke','profile':'sample','branch':'synthetic'}
-    if config.get('evaluation_area',1) in (2,3,4,'real'):
-        if config['evaluation_area']=='real':
+    if config.get('evaluation_area',1) in (2,3,4,'real','scope','real_strict','scope_strict'):
+        if config['evaluation_area'] in ('scope','scope_strict'):
+            from scope_analysis import make_tasks
+        elif config['evaluation_area'] in ('real','real_strict'):
             from real import make_tasks
         elif config['evaluation_area']==4:
             from core import make_tasks
@@ -308,7 +327,11 @@ def smoke(config, output_dir=None):
         else:
             from area2 import make_tasks
         doc.update(fork_turn=3,total_turns=3,generation_complete=True,scope={'client_start':3,'counselor_start':4})
-        tasks=make_tasks([doc],1);manifest['tasks']=tasks
+        if config['evaluation_area'] in ('scope','real','scope_strict','real_strict'):
+            tasks=make_tasks([doc],1,config['evaluation_area'])
+        else:
+            tasks=make_tasks([doc],1)
+        manifest['tasks']=tasks
     initialize(run,manifest,[doc])
     failed=0
     for task in tasks:
@@ -332,7 +355,7 @@ def argument_parser():
     for flag in ('workers','repeats','retries','timeout-seconds'):
         ap.add_argument('--'+flag,type=int)
     ap.add_argument('--model');ap.add_argument('--effort')
-    ap.add_argument('--evaluation-area',type=lambda x:x if x=='real' else 4 if x=='core' else int(x),choices=(1,2,3,4,'real'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, real: 공개 대화의 맥락·상호작용 연결')
+    ap.add_argument('--evaluation-area',type=lambda x:x if x in ('real','scope','real_strict','scope_strict') else 4 if x=='core' else int(x),choices=(1,2,3,4,'real','scope','real_strict','scope_strict'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, real: 공개 대화의 맥락·상호작용 연결, scope: 상담scope유형분석, real_strict/scope_strict: 공개 근거 세부 판정')
     mode=ap.add_mutually_exclusive_group()
     mode.add_argument('--prepare-only','--dry-run',action='store_true',help='freeze inputs + prepare dialogue JSONs + code summaries + NA plots; no LLM calls')
     mode.add_argument('--resume',type=Path,help='retry missing/failed judgments from a frozen run')
@@ -346,8 +369,8 @@ def load_config(args):
     config.setdefault('evaluation_area',1)
     if getattr(args,'evaluation_area',None) is not None:config['evaluation_area']=args.evaluation_area
     if config['evaluation_area']=='core':config['evaluation_area']=4
-    if config['evaluation_area']!='real' and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4)):
-        raise ValueError('evaluation_area must be 1, 2, 3, 4, core or real')
+    if config['evaluation_area'] not in ('real','scope','real_strict','scope_strict') and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4)):
+        raise ValueError('evaluation_area must be 1, 2, 3, 4, core, real, scope, real_strict or scope_strict')
     for key in ('model','effort','workers','repeats','retries','timeout_seconds'):
         if getattr(args,key) is not None:config[key]=getattr(args,key)
     for key in ('counselors','clients'):

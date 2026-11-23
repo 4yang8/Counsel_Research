@@ -18,7 +18,7 @@ from counselor.P1.runtime import write
 
 EVAL = PROJECT_ROOT / 'eval'
 LOCK = threading.RLock()
-ARTIFACTS = {'평가해석안내.md','durations.csv','counselor_transitions.csv','trait_ratings.csv','survival.csv','평가대상.md','report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv','paired_opportunities.csv','validation_issues.csv'}
+ARTIFACTS = {'평가해석안내.md','durations.csv','counselor_transitions.csv','trait_ratings.csv','survival.csv','평가대상.md','report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv','paired_opportunities.csv','paired_scenes.csv','stage_intervals.csv','validation_issues.csv'}
 
 
 def reserve_result(area):
@@ -136,13 +136,20 @@ def launch(job):
     return read(job['id'])
 
 
+def web_defaults():
+    config=json_read(EVAL/'config.json')
+    config['workers']=min(config['workers'],128)
+    return config
+
+
 def create(server, body):
     rows=choose(catalog(server),body)
-    config=json_read(EVAL/'config.json')
+    config=web_defaults()
     for key,default,lo,hi in [('workers',config['workers'],1,128),('repeats',config['repeats'],1,10),('retries',config['retries'],0,3),('timeout_seconds',config['timeout_seconds'],30,7200)]:
         config[key]=profile_batch.integer(body,key,default,lo,hi)
     default_area=4 if config.get('evaluation_area')=='core' else config.get('evaluation_area',1)
-    config['evaluation_area']='real' if body.get('evaluation_area',default_area)=='real' else profile_batch.integer(body,'evaluation_area',default_area,1,4)
+    area=body.get('evaluation_area',default_area)
+    config['evaluation_area']=area if area in ('real','scope','real_strict','scope_strict') else profile_batch.integer(body,'evaluation_area',default_area,1,4)
     prepare=body.get('prepare_only',False)
     if type(prepare) is not bool: raise ValueError('준비 실행 여부를 확인하세요.')
     limit=body.get('max_profiles')
@@ -159,7 +166,7 @@ def create(server, body):
     if prepare: command+=['--prepare-only']
     job={'id':jid,'created_at':datetime.now(timezone.utc).isoformat(),'result_id':result_id,'selection':body.get('selection','latest'),
          'batches':rows,'config':config,'prepare_only':prepare,'max_profiles':limit,'cwd':str(EVAL),
-         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(2 if config['evaluation_area']=='real' else 7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
+         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(2 if config['evaluation_area'] in ('real','scope','real_strict','scope_strict') else 7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
     return launch(job)
 
 
@@ -188,7 +195,7 @@ def handle_get(handler):
     try:
         args=parse_qs(parts.query)
         with LOCK:
-            if parts.path.endswith('/options'): result={'batches':catalog(handler.server),'defaults':json_read(EVAL/'config.json')}
+            if parts.path.endswith('/options'): result={'batches':catalog(handler.server),'defaults':web_defaults()}
             elif parts.path.endswith('/list'):
                 result={'jobs':sorted([{'id':p.parent.name,'created_at':json_read(p)['created_at']} for p in (EVAL/'web_jobs').glob('*/job.json')],key=lambda r:r['created_at'],reverse=True)}
             elif parts.path.endswith('/job'): result=read(args.get('id',[''])[0])

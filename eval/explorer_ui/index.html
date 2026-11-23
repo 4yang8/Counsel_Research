@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상담 평가 결과 탐색</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><header><div><span class="brand">Counsel Research</span><h1>평가 결과 탐색</h1></div><div class="picker"><label>평가영역<select id="area"></select></label><label>평가 실행<select id="run"></select></label></div></header>
+<main><aside><h2>분석 설정</h2>
+<fieldset><legend>평가축</legend><div id="axis"></div></fieldset>
+<fieldset><legend>지표</legend><div id="metric"></div></fieldset>
+<div id="scope"><fieldset><legend>상담 상황 유형</legend><div id="kind"></div></fieldset>
+<fieldset><legend>관찰 구간</legend><div id="window"></div></fieldset></div>
+<hr><h2>대화 필터</h2><div id="filters"></div><button id="reset">필터 초기화</button></aside>
+<section class="work"><p id="status" role="status"></p><p id="context"></p><h2 id="heading">결과 불러오는 중</h2>
+<label class="guideToggle"><input id="showHypothesis" type="checkbox" checked aria-controls="hypothesis">가설</label>
+<div id="hypothesis" hidden><p id="areaPurpose"></p><strong id="direction"></strong><p id="interpretation"></p></div>
+<p id="guide"></p>
+<div class="controls">
+<fieldset><legend>비교 그룹</legend>
+<label><input id="avg-client" type="checkbox">내담자 버전 평균</label>
+<label><input id="avg-counselor" type="checkbox">상담사 버전 평균</label>
+<label><input id="split-batch" type="checkbox">배치별 구분</label></fieldset>
+<fieldset id="chart"><legend>표시 방식</legend>
+<label><input name="chart" type="radio" value="bar" checked>막대</label>
+<label><input id="pie" name="chart" type="radio" value="pie">원형</label>
+<label><input name="chart" type="radio" value="values">수치</label></fieldset></div>
+<p id="summaryLine"><span id="coverage"></span><span id="averageNote"></span></p>
+<div id="groups"></div>
+<section id="list" hidden><h2 id="listTitle"></h2><p>대화를 선택하면 판정 근거와 공개 발화를 확인할 수 있습니다.</p><div id="docs"></div></section>
+</section></main>
+<dialog id="detail"><div class="title"><h2 id="detailTitle">대화 상세</h2><button id="close">닫기</button></div><p id="detailValue"></p>
+<div class="detailGrid"><section><h3>평가 판정과 근거</h3><label>같은 공개 대화의 평가 실행<select id="evidenceRun"></select></label><div id="evidence"></div></section><section><h3>공개 대화</h3><div id="turns"></div></section></div></dialog>
+</body></html>

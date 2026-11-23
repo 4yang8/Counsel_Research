@@ -100,7 +100,8 @@ class SessionControlsTests(unittest.TestCase):
     def test_model_selection_is_frozen_for_both_speakers(self):
         config = self.get('/api/config')
         system = self.get('/api/versions')['versions'][1]['system_prompt']
-        for model in ('Qwen/Qwen3.8-27B', 'Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-Flash-Next-FP8'):
+        for model in ('Qwen/Qwen3.8-27B', 'Qwen/Qwen3.8-27B-FP8', 'Qwen/Qwen3.8-Flash-Next-FP8',
+                      'nvidia/Qwen3.8-Flash-Next-NVFP4', 'local/custom-served-model'):
             request = {'scenario': config['scenario'], 'generation': config['generation'],
                        'system_prompt': system, 'experiment_version': 'state_summary',
                        'enabled_tools': [], 'counselor_version': 'basic', 'model': model,

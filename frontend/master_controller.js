@@ -41,20 +41,21 @@
     if(!['http:','https:'].includes(url.protocol)||!url.hostname||url.username||url.password||url.search||url.hash||!['','/','/v1','/v1/'].includes(url.pathname)||url.port==='0'||/\s/.test(text))throw Error('모델 주소는 http(s)://호스트:포트 또는 /v1 형식으로 입력하세요.');
     return url.origin+'/v1';
   }
+  const masterPicker=modelPicker($('master-model'));
   function modelOptions(){
     const frame=document.getElementById('pane-'+workspace.activeId());
     const source=frame?.contentDocument?.querySelector('#model-select');if(!source)return;
-    const chosen=$('master-model').value || saved.fields?.model || common?.values['model-select'].value;
-    const choices=[...source.options].map(o=>[o.value,o.text]);
+    const choices=[...source.options].filter(o=>!o.dataset.customModel).map(o=>o.value);
+    const chosen=$('master-model').dataset.choices ? $('master-model').value : (saved.fields?.model ?? common?.values['model-select'].value ?? source.value);
     if(JSON.stringify(choices)!==$('master-model').dataset.choices){
-      $('master-model').replaceChildren(...choices.map(([value,label])=>new Option(label,value)));
+      masterPicker.presets(choices,chosen);
       $('master-model').dataset.choices=JSON.stringify(choices);
-      if(choices.some(([value])=>value===chosen))$('master-model').value=chosen;
     }
   }
   function writeCommon(value){
     common=clone(value);modelOptions();
-    for(const [field,input] of Object.entries({model:'model-select',thinking:'thinking-mode',temperature:'temperature',top_p:'top_p',max_tokens:'max_tokens',seed:'seed'}))$(fields[field]).value=value.values[input].value;
+    masterPicker.set(value.values['model-select'].value);
+    for(const [field,input] of Object.entries({thinking:'thinking-mode',temperature:'temperature',top_p:'top_p',max_tokens:'max_tokens',seed:'seed'}))$(fields[field]).value=value.values[input].value;
     $('master-endpoint').value=value.endpoint;
   }
   function readCommon(){
@@ -191,7 +192,10 @@
   $('master-controller').open=saved.open ?? false;$('master-controller').ontoggle=store;
   modelOptions();
   if(common)writeCommon(common);
-  for(const [field,value] of Object.entries(saved.fields || {}))if(fields[field])$(fields[field]).value=value;
+  for(const [field,value] of Object.entries(saved.fields || {})){
+    if(field==='model')masterPicker.set(value);
+    else if(fields[field])$(fields[field]).value=value;
+  }
   if(batch){setStatus(batch.phase==='interrupted'?'이전 실행이 새로고침으로 중단되었습니다. 저장된 대화를 확인한 뒤 이어서 실행할 수 있습니다.':'이전 실행 결과를 표시합니다.');}
   window.addEventListener('beforeunload',event=>{store();if(locked()){event.preventDefault();event.returnValue='';}});
   setInterval(()=>{update();if(locked())store();},500);update();

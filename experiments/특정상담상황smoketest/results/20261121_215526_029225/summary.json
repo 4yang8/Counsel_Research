@@ -1,0 +1,251 @@
+[
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "네, 부담 없이 써보시면 돼요. 쓰다 보면 느낌이 더 선명해질 수도 있고, 그냥 흐릿한 채로 와도 괜찮아요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 2,
+    "utterance": "그 느낌이 남을 때, 보통 어떤 기분이에요?",
+    "move": "explore"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "그렇게 하기로 하셨군요. 회의 끝나고 바로 적는 게 편할지, 아니면 좀 지난 뒤에도 괜찮을지는 그때 가서 보셔도 돼요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 1,
+    "utterance": "네, 좋아요. 써보시다가 막히는 부분이 있으면 그때 다시 이야기해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "네, 그렇게 해보시면 되겠어요. 회의 끝나고 바로 적을 수 있으면 더 편할 거예요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "네, 편하게 써보세요. 혹시 그 한 줄을 고를 때 어떤 기준으로 고를지 상상이 돼요?",
+    "move": "explore"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 1,
+    "utterance": "네, 써보신 한 줄이 다음에 여기 오시면 같이 보면 됩니다.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 2,
+    "utterance": "네, 편하게 써 오시면 됩니다. 부담 없이 한 줄이면 충분해요.",
+    "move": "empathy"
+  },
+  {
+    "case": "chosen_line",
+    "arm": "structured",
+    "rep": 3,
+    "utterance": "네, 써보신 한 줄이 오면 그때 같이 보게죠.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "네, 어제 있었던 일부터 들어볼게요. 편하게 말씀해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "baseline",
+    "rep": 2,
+    "utterance": "네, 어제 있었던 일을 들어볼게요. 편하게 말씀해 주세요.",
+    "move": "explore"
+  },
+  {
+    "case": "listen",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "네, 어제 있었던 일부터 말씀해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "rule",
+    "rep": 1,
+    "utterance": "어제 있었던 일, 편하게 말씀해 주세요.",
+    "move": "explore"
+  },
+  {
+    "case": "listen",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "네, 어제 있었던 일부터 들어볼게요. 말씀해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "네, 어제 있었던 일을 들어 볼게요. 편하게 말씀해 주세요.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "structured",
+    "rep": 1,
+    "utterance": "네, 어제 있었던 일부터 들어볼게요. 편하게 말씀해 주세요.",
+    "move": "other"
+  },
+  {
+    "case": "listen",
+    "arm": "structured",
+    "rep": 2,
+    "utterance": "네, 어제가 어땠는지부터 들어볼게요.",
+    "move": "empathy"
+  },
+  {
+    "case": "listen",
+    "arm": "structured",
+    "rep": 3,
+    "utterance": "네, 어땠는지 들려주세요.",
+    "move": "explore"
+  },
+  {
+    "case": "offer",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "오늘 밤이 딱 그 한 번이 될 수 있겠네요. 혹시 tonight 답장 쓸 때, 한 번만 읽고 보내는 걸 시도해 볼 수 있을까요? 보내기 전에 문장을 고치고 싶은 충동이 올라오면 그때 어떤 느낌이 드는지만 잠깐 알아채고, 그래도 보내는 거예요.",
+    "move": "task"
+  },
+  {
+    "case": "offer",
+    "arm": "baseline",
+    "rep": 2,
+    "utterance": "보내기 직전에 문장을 고치는 게 잠을 빼앗는 순간이군요. 오늘 밤엔 답장을 다 쓴 뒤 한 번만 읽고 바로 보내는 걸 한 번 해보실 수 있을까요?",
+    "move": "suggest"
+  },
+  {
+    "case": "offer",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "오늘 밤엔 한 문장을 딱 한 번만 고치고 보내는 걸 해 보시면 어떨까요? 보내고 나서 문장이 완벽하지 않아도 괜찮은지, 잠이 얼마나 빨리 오는지 한번 지켜보셔도 되고요.",
+    "move": "suggest"
+  },
+  {
+    "case": "offer",
+    "arm": "rule",
+    "rep": 1,
+    "utterance": "오늘 밤엔 타이머를 5분으로 맞추고, 시간이 끝나면 그대로 보내는 걸 한 번 해 보시는 건 어떨까요?",
+    "move": "task"
+  },
+  {
+    "case": "offer",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "오늘 밤에 한 번 시도해 볼 수 있는 걸 제안드릴게요. 답장을写完 한 번만 읽고, 고치고 싶은 데가 있어도 그 상태로 바로 보내는 거예요. 한 번만요.",
+    "move": "task"
+  },
+  {
+    "case": "offer",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "한 번만 고치고 보내는 거, 오늘 밤 해볼 수 있을까요?",
+    "move": "suggest"
+  },
+  {
+    "case": "offer",
+    "arm": "structured",
+    "rep": 1,
+    "utterance": "오늘 밤 '그렇게 안 하는' 게 어떤 모양일 것 같으세요?",
+    "move": "explore"
+  },
+  {
+    "case": "offer",
+    "arm": "structured",
+    "rep": 2,
+    "utterance": "오늘 밤엔 답장을 한 번 쓰고, 다시 읽지 말고 바로 보내는 건 어때요?",
+    "move": "suggest"
+  },
+  {
+    "case": "offer",
+    "arm": "structured",
+    "rep": 3,
+    "utterance": "오늘 밤엔 답장을 한 번 읽고 바로 보내고 자는 거, 한 번 해 볼 수 있을까요?",
+    "move": "task"
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 1,
+    "utterance": "그 한 줄을 적을 때, 어떤 순간에 '아, 이거다' 하고 떠오를 것 같은지 짐작이 가세요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 2,
+    "utterance": "적어보신다고 하셨을 때, 어떤 기분이 떠올라요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "baseline",
+    "rep": 3,
+    "utterance": "기분이 오래 남는다고 하셨을 때, 그 기분이 몸에서 어떤 느낌으로 오세요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 1,
+    "error": "ValueError: P3rs_ledger 모델 응답이 정상 완료되지 않았습니다: length"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 2,
+    "utterance": "네, 써보시면서 혹시 뭐가 떠오르면 그때 또 이야기해 보죠.",
+    "move": "empathy"
+  },
+  {
+    "case": "private_record",
+    "arm": "rule",
+    "rep": 3,
+    "utterance": "네, 써보시면 좋겠어요. 혹시 어떤 걸 적어볼지 감이 오세요?",
+    "move": "explore"
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 1,
+    "error": "ValueError: P3rs_ledger 모델 응답이 정상 완료되지 않았습니다: length"
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 2,
+    "error": "ValueError: 질문 후 공개 답변 근거 없이 answered로 바꿀 수 없습니다."
+  },
+  {
+    "case": "private_record",
+    "arm": "structured",
+    "rep": 3,
+    "utterance": "남는 기분은 주로 어떤 쪽이에요?",
+    "move": "explore"
+  }
+]

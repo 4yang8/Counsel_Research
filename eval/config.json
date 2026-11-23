@@ -1,5 +1,5 @@
 {
-  "evaluation_area": "real",
+  "evaluation_area": 3,
   "model": "gpt-6-luna",
   "effort": "xhigh",
   "workers": 200,
@@ -8,26 +8,24 @@
   "timeout_seconds": 1800,
   "max_input_chars": 180000,
   "counselors": [
-    "P3rs_ledger",
-    "P3rs_tools",
-    "P3rs_dual"
+    "P3rs_ledger_guide",
+    "P3rs_ledger_scene",
+    "P3rs_ledger_plan",
+    "P3rs_dual_guide",
+    "P3rs_dual_scene",
+    "P3rs_dual_plan"
   ],
   "clients": [
-    "Q3cm_state",
-    "Q3cm_strict",
-    "Q3cm_strict_items"
+    "Q3cm_state"
   ],
   "seed": 20261112,
   "batches": [
-    "1115_135351__01",
-    "1115_135351__02",
-    "1115_135351__03",
-    "1115_135351__04",
-    "1115_135351__05",
-    "1115_135351__06",
-    "1115_135351__07",
-    "1115_135351__08",
-    "1115_135351__09"
+    "1122_143239__01",
+    "1122_143239__02",
+    "1122_143239__03",
+    "1122_143239__04",
+    "1122_143239__05",
+    "1122_143239__06"
   ],
   "allow_partial": true
 }
