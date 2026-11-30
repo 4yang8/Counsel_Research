@@ -5,6 +5,7 @@
 # Generated conversations, logs, and machine-local configuration.
 /logs/
 /runs/
+/experiments/
 /config/local.json
 /config/*.local.json
 
@@ -34,5 +35,3 @@ node_modules/
 .DS_Store
 Thumbs.db
 
-# Oversized experiment export, retained locally.
-/experiments/trajectory_similarity/compare_fork/results/batch_2a8d1de4/sessions.json
