@@ -82,7 +82,7 @@ def apply_updates(events, updates, public):
     return result
 
 
-def validate_speech(parsed, public):
+def validate_speech(parsed, public, *, general_check=False):
     check=parsed['reaction_check'];latest=sum(m['role']=='client' for m in public)
     if check['kind']=='none':
         if check['target_turn']!=0:raise ValueError('반응 확인이 없으면 대상은 0입니다.')
@@ -94,7 +94,7 @@ def validate_speech(parsed, public):
         if not i['quote'].strip():raise ValueError('개입 내용이 비어 있습니다.')
     if parsed['move'] in ('suggest','interpret','task') and not parsed['interventions']:
         raise ValueError('개입 행동에는 실제 개입 목록을 기록해야 합니다.')
-    if parsed['move'] in ('check_in','rupture_explore'):
+    if parsed['move'] in ('check_in','rupture_explore') and not general_check:
         target=parsed['check_turn'] if parsed['move']=='check_in' else parsed['rupture_turn']
         if check!={'kind':parsed['move'],'target_turn':target}:raise ValueError('반응 확인 대상 기록이 서로 다릅니다.')
 

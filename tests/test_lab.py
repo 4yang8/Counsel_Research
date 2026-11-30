@@ -439,6 +439,7 @@ def fixture(experiment_version='basic', prompt_editing=False, model_handler=Mode
     if prompt_editing:
         import app.prompt_files as prompt_files
         import runtime.user_templates as user_templates
+        from runtime.neon3 import CLIENTS, COUNSELORS
         from counselor import catalog
         from counselor.rs_variants import VERSIONS as rs_versions
         source = Path(temp.name) / 'prompt_sources'
@@ -464,9 +465,15 @@ def fixture(experiment_version='basic', prompt_editing=False, model_handler=Mode
                          'src/counselor/P3rs_sub/observer.md',
                          *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict').glob('*.md')),
                          *(str(p.relative_to(ROOT)) for p in (ROOT/'src/client/Q3cm_strict_compact').glob('*.md')),
-                         *(str(p.relative_to(ROOT)) for v in ('Q3cm_strict_items','Q3cm_strict_compact_items','Q3cm_strict_position','Q3cm_strict_items_choice') for p in (ROOT/'src/client'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in ('Q3cm_strict_items','Q3cm_strict_compact_items','Q3cm_strict_position','Q3cm_strict_items_choice','Q4','Q4_edit1','Q4_edit2','Q4_edit3_pace','Q4_neon4','Q4_neon5','Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3') for p in (ROOT/'src/client'/v).glob('*.md')),
                          *(str(p.relative_to(ROOT)) for v in ('cm','cm_split','cm_temporal','cm_state','cm_tools','cm_review','cm_full') for name in (v,'Q3'+v) for p in (ROOT/'src/client'/name).glob('*.md')),
                          *(str(p.relative_to(ROOT)) for v in rs_versions for p in (ROOT/'src/counselor'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for p in (ROOT/'src/counselor/P4_neon').glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for v in ('P4_neon2', 'P4_neon4', 'P4_neon5','P4_neon6','P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3') for p in (ROOT/'src/counselor'/v).glob('*.md')),
+                         *(str(p.relative_to(ROOT)) for role, versions in (('client', CLIENTS), ('counselor', COUNSELORS))
+                           for v in versions for p in (ROOT/'src'/role/v).glob('*.md')),
+                         'src/counselor/P4_neon2/playbook.json','src/client/Q4_neon2/system.md','src/client/Q4_neon2/review.md',
+                         'src/counselor/P4_neon/playbook.json','src/client/Q4_neon/system.md','src/client/Q4_neon/review.md',
                          'src/counselor/P3a/guide_agent.md','src/counselor/P3a_s1/guide_agent.md',
                          'src/counselor/P3a_s1/guide_grounded.md'):
             destination = source / relative

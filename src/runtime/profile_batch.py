@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from project_paths import PROJECT_ROOT
 from client import registry
+from runtime.neon3 import COUNSELORS as NEON3_COUNSELORS
 from client.memory_access import INNER_VERSIONS, PAIR_VERSIONS, COMPARE_VERSION, COMPARE_VERSIONS, LEGACY_CM_VERSIONS
 from counselor.rs_variants import VERSIONS as RS_VERSIONS
 from counselor.rs_variants.runtime import freeze as freeze_rs
@@ -31,7 +32,7 @@ DEFAULT_DIRECTORY = str(PROJECT_ROOT / 'resources/001-100')
 OPENING = '오늘 상담에서 어떤 이야기를 나누고 싶으신가요?'
 TERMINAL = ('completed', 'failed', 'cancelled', 'interrupted')
 # P3q, P3rs and P3rs_sub return a counselor-side record with each utterance; the other choices are single prompts.
-BATCH_COUNSELORS = (*counselors.SINGLE_PROMPT_PATHS, 'P3q', 'P3rs', 'P3rs_sub', *RS_VERSIONS)
+BATCH_COUNSELORS = (*counselors.SINGLE_PROMPT_PATHS, 'P3q', 'P3rs', 'P3rs_sub', *RS_VERSIONS, 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS)
 
 
 def initialize(server):
@@ -217,7 +218,13 @@ def create(server, config, body, runtime, builder, persist=True):
         versions = [body.get('compare_version', COMPARE_VERSION)]
         if versions[0] not in COMPARE_VERSIONS:
             raise ValueError('분기 방식의 내담자 버전을 확인하세요.')
-        options['fork_turn'] = integer(body, 'fork_turn', compare_branch.DEFAULT_FORK_TURN, 1, options['turns'])
+        # Requests from older clients express a shared prefix via fork_turn.
+        design = body.get('compare_design', 'fork' if 'fork_turn' in body else 'independent')
+        if design not in ('independent', 'fork'):
+            raise ValueError('비교 방식은 independent 또는 fork입니다.')
+        options['compare_design'] = design
+        options['fork_turn'] = (1 if design == 'independent' else
+                                integer(body, 'fork_turn', compare_branch.DEFAULT_FORK_TURN, 1, options['turns']))
     else:
         versions = body.get('versions', list(PAIR_VERSIONS))
         if not isinstance(versions, list) or not versions or any(v not in PAIR_VERSIONS for v in versions) or len(set(versions)) != len(versions):
@@ -339,6 +346,8 @@ def advance(server, config, session, backend, runtime, builder, cancelled, obser
             if isinstance(checkpoint, dict) and checkpoint.get('version') == 'P3q':
                 # Analysis-only mark of the revisited client turn; public_dialogue stays role + content.
                 extra['revisit'] = copy.deepcopy(checkpoint['revisits'][-1])
+            elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS):
+                extra['debate_strategy'] = checkpoint['records'][-1]['strategy']
             elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P3rs', 'P3rs_sub', *RS_VERSIONS):
                 # Counselor-side note of the withdrawal marker seen and the rupture explored.
                 extra['rupture'] = copy.deepcopy(checkpoint['records'][-1])
@@ -376,11 +385,17 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
         scenario = {**copy.deepcopy(job['scenario_template']), 'id': 'batch_' + profile['profile_id'],
                     'profile': copy.deepcopy(profile['profile'])}
         body = {**copy.deepcopy(job['request']), 'scenario': scenario, 'experiment_version': row['version']}
+        if row.get('branch') in compare_branch.BRANCHES:
+            body['compare_memory_mode'] = row['branch']
+        if row['version'] in ('Q4_neon3_pace', 'Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', 'Q4_edit3_pace'):
+            body['planned_turns'] = job['options']['turns']
         target=dialogue_target(server,job,row)
         session = pairs.create(server, cfg, body, runtime, builder,storage_target=target)
         session['batch_managed'] = job['id']
+        if session['counselor_version'] in ('P4_edit2', 'P4_edit3', 'P4_edit4', 'P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness', 'P4_edit8', 'P4_edit7_harness2', 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS):
+            session['planned_turns'] = job['options']['turns']
         if row.get('branch'):
-            session['compare'] = {'branch': 'common', 'fork_turn': job['options']['fork_turn']}
+            session['compare'] = {'branch': row['branch'], 'fork_turn': job['options']['fork_turn']}
         pairs.save_session(server, session)
         return session
 
@@ -483,7 +498,7 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
 
     try:
         with (nullcontext(shared_pool) if job.get('group_id') else shared_pool) as pool:
-            if job.get('mode') == 'compare':
+            if job.get('mode') == 'compare' and job['options'].get('compare_design') != 'independent':
                 run_compare_sessions(pool)
             else:
                 futures = [pool.submit(run, row) for row in job['rows'] if row['status'] != 'completed']

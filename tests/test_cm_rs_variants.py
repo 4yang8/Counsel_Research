@@ -35,6 +35,10 @@ class VariantModel(BaseHTTPRequestHandler):
     requests=[];lock=threading.Lock();fail_review=False
     bad_reaction=None;reaction_attempts=0
     bad_inner=False;inner_attempts=0
+    review_decision='revise'
+    fail_relation_turn=0
+    overflow_selection=False
+    edit2_retry_probe=False
     fail_item_update_turn=0
     def log_message(self,*args):pass
     def do_POST(self):
@@ -61,6 +65,12 @@ class VariantModel(BaseHTTPRequestHandler):
             schema=next(t['function']['parameters'] for t in request['tools'] if t['function']['name']==name)
         value=sample(schema) if schema else {}
         props=schema.get('properties',{})
+        if self.overflow_selection and 'turns' in props and turn in (3,4):
+            if len(source['private_turns'])>1:
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error":{"code":"context_length_exceeded"}}')
+                return
         if 'selections' in props:
             value={'selections':[{'trait_id':source['traits'][0]['trait_id'],'background_ids':[],'relevance':'공개 맥락'}] if source['traits'] else []}
         elif 'turns' in props and 'private_turns' in source:value={'turns':[r['turn'] for r in source['private_turns'][:3]]}
@@ -71,6 +81,10 @@ class VariantModel(BaseHTTPRequestHandler):
             value.update(move='suggest' if latest<2 else 'check_in',rupture_turn=0,check_turn=2 if latest>=2 else 0,
                          utterance=f'상담사 발화 {turn}')
             if 'marker' in props:value['marker']={'found':False,'kind':'none','quote':''}
+        elif 'action' in props and 'public_basis' in props:
+            value.update(action=props['action']['enum'][0], proposal='공개 장면 탐색', public_basis=PUBLIC)
+            if self.edit2_retry_probe and 'suggest' in props['action']['enum'] and 'validation_feedback' not in source:
+                value['action']='invalid'
         elif 'action' in props:
             intervention='제안·해석·실천 제안 후보' in request['messages'][0]['content']
             value.update(action='suggest' if intervention else 'check_in' if latest>=2 else 'none',
@@ -78,6 +92,7 @@ class VariantModel(BaseHTTPRequestHandler):
         elif 'decision' in props:
             if self.fail_review:
                 value={'invalid':True}
+            elif self.review_decision=='keep':value={'decision':'keep','issues':[]}
             else:value={'decision':'revise','issues':[{'problem':'표현 점검','correction':'현재 의도를 유지하세요.'}]}
         elif 'updates' in props:
             if 'current_inner' in source:
@@ -91,6 +106,11 @@ class VariantModel(BaseHTTPRequestHandler):
             elif source.get('events'):
                 value={'updates':[{'event_turn':source['events'][0]['event_turn'],'status':'unconfirmed','public_response':PUBLIC,
                                    'unresolved':'수용 정도','evidence':[{'turn':latest,'role':'client','quote':PUBLIC}]}]}
+        if 'relational_state' in props:
+            value['relational_state'] = dict.fromkeys(props['relational_state']['properties'], f'REL_SECRET_T{turn}')
+            if self.fail_relation_turn==turn:value['relational_state']={}
+            if 'relation_change_basis' in props:
+                value['relation_change_basis'] = {'active_boundaries':'', 'unresolved_tension':'공개 답변으로 조건 변경'}
         if 'experience_links' in props:
             known={r['turn'] for r in source.get('private_turns',[])}|{e['origin_turn'] for e in source.get('event_state',[])}
             known|={i['origin_turn'] for i in source.get('item_candidates',[])}
@@ -106,6 +126,13 @@ class VariantModel(BaseHTTPRequestHandler):
             value['selection_reason']={'selected':'checking' if latest>=2 else 'intervention','reason':'현재 요청','deferred_reason':'다음 기회'}
             if 'mode' in props['selection_reason']['properties']:
                 value['selection_reason'].update(mode='direct',modification_reason='')
+            if 'choice' in props['selection_reason']['properties']:
+                selected = value['selection_reason'].pop('selected')
+                value['selection_reason'].update(choice=selected+'_direct', modification_reason='')
+                if {'attunement', 'scope_negotiator'}.intersection(source.get('candidates',{})):
+                    value['selection_reason']['choice']='other_independent'
+                    if self.edit2_retry_probe and 'review' in source and 'validation_feedback' not in source:
+                        value['check_turn']=999
         if 'updates' in props and 'previous_events' in source and 'current_inner' not in source:
             prior=source.get('previous_events',[]);records=source.get('private_turns',[])
             ids={e['origin_turn'] for e in prior}|{r['turn'] for r in records}
@@ -195,6 +222,9 @@ class VariantModel(BaseHTTPRequestHandler):
                                  'client_position': '', 'agreed_scope': '', 'open_point': '범위'}] if latest else [], 'deferred': []}
             if state['active'] and 'active' in props and 'agreement_basis' in props['active']['items']['properties']:
                 state['active'][0].update(agreement_basis='', pending_result='메모를 해 본 결과')
+            if 'agenda' in props:
+                state['agenda'] = [{'topic': PUBLIC, 'source_turn': latest,
+                                    'status': 'deferred'}] if latest else []
             if 'scene_state' in props:
                 value['scene_state'] = state
             else:
@@ -207,6 +237,9 @@ class VariantModel(BaseHTTPRequestHandler):
             finish='tool_calls'
         else:delta={'content':json.dumps(value,ensure_ascii=False),'reasoning_content':'MOCK_REASON'};finish='stop'
         frame={'choices':[{'index':0,'delta':delta,'finish_reason':finish}], 'usage':{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15}}
+        if self.overflow_selection and 'turns' in props and turn == 4:
+            frame = {'choices':[{'delta':{'reasoning_content':'선별 중'}, 'finish_reason':'length'}],
+                     'usage':{'prompt_tokens':32482,'completion_tokens':286,'total_tokens':32768}}
         try:
             self.send_response(200);self.send_header('Content-Type','text/event-stream');self.end_headers()
             self.wfile.write(('data: '+json.dumps(frame)+'\n\ndata: [DONE]\n\n').encode())
@@ -218,6 +251,10 @@ class VariantPipelineTests(unittest.TestCase):
         VariantModel.requests=[];VariantModel.fail_review=False
         VariantModel.bad_reaction=None;VariantModel.reaction_attempts=0
         VariantModel.bad_inner=False;VariantModel.inner_attempts=0
+        VariantModel.fail_relation_turn=0
+        VariantModel.review_decision='revise'
+        VariantModel.overflow_selection=False
+        VariantModel.edit2_retry_probe=False
         VariantModel.fail_item_update_turn=0
         self.server,self.model,self.temp=fixture(model_handler=VariantModel)
     def tearDown(self):
@@ -225,11 +262,13 @@ class VariantPipelineTests(unittest.TestCase):
             worker['flag'].set();worker['thread'].join(10)
         close(self.server,self.model,self.temp)
     def get(self,path):return json.loads(urlopen('http://127.0.0.1:'+str(self.server.server_port)+path).read())
-    def job(self,client,counselor='P3rs'):
+    def job(self,client,counselor='P3rs',turns=3):
         body={'profile_directory':profile_batch.DEFAULT_DIRECTORY,'filenames':['gold_ccd_profile_001.json'],
-              'mode':'compare','compare_version':client,'counselor_version':counselor,'turns':3,'fork_turn':2,'concurrency':1,'retries':0}
+              'mode':'compare','compare_version':client,'counselor_version':counselor,'turns':turns,'fork_turn':2,'concurrency':1,'retries':0}
         job=json.loads(post(self.server,'/api/profile_batch/create',body))
         post(self.server,'/api/profile_batch/start',{'id':job['id']})
+        return self.wait_for_job(job)
+    def wait_for_job(self,job):
         deadline=time.monotonic()+60
         while time.monotonic()<deadline:
             job=self.get('/api/profile_batch/job?id='+job['id'])
@@ -286,6 +325,168 @@ class VariantPipelineTests(unittest.TestCase):
                     self.assertTrue(provided['records'][-1]['inner']['experience_links'])
                     self.assertEqual(withheld['records'][-1]['inner']['experience_links'],[])
                 if version=='Q3cm_tools':self.assertTrue(withheld['records'][-1]['retrievals'])
+
+    def test_edit_stability_pair_corrects_silence_in_both_branches(self):
+        from unittest.mock import patch
+        from client.memory_access import cm_runtime
+        original = cm_runtime.run_turn
+        VariantModel.review_decision = 'keep'
+        def short_draft(config, req, tool, *args):
+            if tool and req['tools'][0]['function']['name'] == 'draft_client_utterance':
+                call = tool.call
+                tool.call = lambda name, values: call(name, {'utterance':'…'})
+            return original(config, req, tool, *args)
+        with patch.object(cm_runtime, 'run_turn', short_draft):
+            job = self.job('Q4_edit2', 'P4_edit4')
+        self.assertEqual(job['status'], 'completed', job['rows'])
+        for branch in ('provided', 'withheld'):
+            detail = self.detail(job, branch)
+            row = detail['records'][-1]
+            stages = {s['stage']:s for s in row['pipeline']['stages']}
+            self.assertEqual(stages['draft']['output']['utterance'], '…')
+            self.assertEqual(stages['review']['output']['decision'], 'keep')
+            self.assertEqual(stages['revision']['input']['review']['decision'], 'revise')
+            self.assertEqual(row['utterance'], PUBLIC)
+            self.assertEqual('selection' in stages, branch == 'provided')
+            self.assertEqual('relational_state' in stages['reaction']['input'], branch == 'provided')
+            self.assertNotIn('SECRET_T', json.dumps(detail['session']['counselor_checkpoint']))
+            if branch == 'provided':
+                self.assertNotIn('inner', stages['selection']['input']['private_turns'][0])
+                self.assertIn('inner', stages['reaction']['input']['private_turns'][0])
+                self.assertEqual(row['selection']['excluded'], [])
+
+    def test_edit_pair_local_retries_and_private_state_boundary(self):
+        VariantModel.edit2_retry_probe = True
+        job = self.job('Q4_edit1', 'P4_edit2')
+        self.assertEqual(job['status'], 'completed', job['rows'])
+        for branch in ('provided', 'withheld'):
+            detail = self.detail(job, branch)
+            record = detail['records'][-1]
+            traces = {s['stage']:s for s in record['pipeline']['stages']}
+            self.assertIn('intended_message', traces['review']['input']['current_inner']['private_position'])
+            state = record['relational_state']
+            self.assertEqual(state['unresolved_tension'], 'REL_SECRET_T3')
+            self.assertEqual(state['active_boundaries'], 'REL_SECRET_T1' if branch=='provided' else 'REL_SECRET_T3')
+            self.assertEqual('relational_state' in traces['state']['input'], branch=='provided')
+            cp = detail['session']['counselor_checkpoint']
+            self.assertNotIn('SECRET_T', json.dumps(cp))
+            row = cp['records'][-1]
+            stages = row['pipeline']['stages']
+            self.assertCountEqual([s['stage'] for s in stages if s.get('status')=='invalid'],
+                                  ['progress', 'revision'])
+            self.assertEqual(row['pipeline']['llm_calls'], 9)
+            stages = {s['stage']:s for s in stages if s.get('status') != 'invalid'}
+            for stage in ('progress','revision'):
+                self.assertIn('validation_feedback', stages[stage]['input'])
+            self.assertEqual(set(stages['plan']['input']['candidates']), {'attunement','progress'})
+            for role in ('attunement','progress'):
+                self.assertEqual(set(stages[role]['output']), {'action','proposal','public_basis'})
+            self.assertEqual(stages['plan']['input']['planned_turns'], 3)
+            board = cp['working_board']
+            prev = stages['working_board']['input']['previous_board']
+            self.assertEqual(board['consecutive_mode_turns'], prev['consecutive_mode_turns']+1)
+            self.assertEqual(stages['review']['input']['working_board'], board)
+            self.assertEqual(row['selection_reason']['mode'], 'independent')
+
+    def test_q4_p4_fork_reload_and_review(self):
+        for decision in ('keep','revise'):
+            with self.subTest(decision=decision):
+                VariantModel.review_decision = decision
+                job = self.job('Q4','P4')
+                self.assertEqual(job['status'],'completed',job['rows'])
+                for branch in ('provided','withheld'):
+                    detail = self.detail(job,branch)
+                    session = detail['session']
+                    state = load({'_storage_dir':session['client_storage_dir']},'Q4',session['session_id'])
+                    self.assertEqual(state['relational_state']['trust_and_safety'],'REL_SECRET_T3')
+                    for turn_record in detail['records'][1:]:
+                        turn = turn_record['turn']
+                        trace = {s['stage']:s for s in turn_record['pipeline']['stages']}
+                        self.assertEqual('revision' in trace,decision=='revise')
+                        self.assertEqual(trace['state']['input']['current_utterance'],turn_record['utterance'])
+                        for req in turn_record['model_requests']:
+                            if req['stage'] in ('draft','review','revision'):
+                                system = req['payload']['messages'][0]['content']
+                                self.assertNotIn('experience_review',system)
+                                self.assertNotIn('experience_links',system)
+                        self.assertNotIn('basic_profile',trace['review']['input'])
+                        self.assertNotIn('selected_traits',trace['review']['input'])
+                        for stage in ('reaction','expression','state'):
+                            source = trace[stage]['input']
+                            if branch=='provided':
+                                self.assertEqual(source['relational_state']['trust_and_safety'],f'REL_SECRET_T{turn-1}')
+                            else:
+                                self.assertNotIn('relational_state',source)
+                        if branch=='withheld':
+                            self.assertNotIn('REL_SECRET_T',json.dumps(turn_record['model_requests']))
+                    for row in session['counselor_checkpoint']['records']:
+                        trace = {s['stage']:s for s in row['pipeline']['stages']}
+                        self.assertEqual('revision' in trace,decision=='revise')
+                        self.assertEqual(trace['draft']['output'],trace['review']['input']['draft'])
+                        for event in trace['review']['input']['events']:
+                            self.assertIn('question_items',event)
+                            self.assertNotIn('question_serial',event)
+                            self.assertNotIn('closed_questions',event)
+                        self.assertNotIn('SECRET_T',json.dumps(trace))
+
+    def test_q4_selection_retries_overflow_and_restores_candidates_next_turn(self):
+        VariantModel.overflow_selection=True
+        job=self.job('Q4','P4',turns=5)
+        self.assertEqual(job['status'],'completed',job['rows'])
+        records=self.detail(job,'provided')['records']
+        for record,offered,selected in zip(records[2:], ([[1,2],[2]], [[1,2,3],[2,3],[3]], [[1,2,3,4]]),
+                                           ([2], [], [1,2,3])):
+            selection=record['selection']
+            self.assertEqual(selection['selected_turns'],selected)
+            self.assertEqual([r['turn'] for r in record['memory_input']],selected)
+            self.assertEqual(selection['source_count'],record['turn']-1)
+            requests=[r['payload'] for r in record['model_requests'] if r['stage']=='selection']
+            sources=[json.loads(req['messages'][1]['content']) for req in requests]
+            self.assertEqual([[r['turn'] for r in d['private_turns']] for d in sources],offered)
+            for req,src,ids in zip(requests,sources,offered):
+                self.assertEqual(req['structured_outputs']['json']['properties']['turns']['items']['enum'],ids)
+                self.assertEqual(src['public_dialogue'],sources[0]['public_dialogue'])
+                self.assertEqual(src['profile'],sources[0]['profile'])
+            kept=offered[-1] if selected else []
+            self.assertEqual(selection['candidate_turns'],kept)
+            self.assertEqual(selection['excluded'],[{'turn':t,'reason':'shortened_output_budget' if record['turn']==4 and t==3 else 'server_context_limit'}
+                                                    for t in offered[0] if t not in kept])
+        for record in self.detail(job,'withheld')['records'][1:]:
+            self.assertEqual(record['selection'],{})
+
+    def test_q4_selection_local_character_limit(self):
+        from client.memory_access import cm_runtime
+        encode=cm_runtime.encode
+        def oversized_selector(req):
+            schema=req.get('structured_outputs',{}).get('json',{}).get('properties',{}) if isinstance(req,dict) else {}
+            if 'turns' in schema and len(schema['turns']['items']['enum'])>1:
+                return 'x'*240001
+            return encode(req)
+        with patch.object(cm_runtime,'encode',side_effect=oversized_selector):
+            job=self.job('Q4','P4')
+        self.assertEqual(job['status'],'completed',job['rows'])
+        record=self.detail(job,'provided')['records'][-1]
+        self.assertEqual(record['selection']['excluded'],[{'turn':1,'reason':'input_char_limit'}])
+        self.assertEqual(record['selection']['selected_turns'],[2])
+        self.assertEqual(sum(r['stage']=='selection' for r in record['model_requests']),1)
+
+    def test_q4_failed_state_resumes_from_last_committed_relation(self):
+        VariantModel.fail_relation_turn = 3
+        job = self.job('Q4','P4')
+        self.assertEqual(job['status'],'failed')
+        for branch in ('provided','withheld'):
+            records = self.detail(job,branch)['records']
+            self.assertEqual([r['turn'] for r in records],[1,2])
+        VariantModel.fail_relation_turn = 0
+        post(self.server,'/api/profile_batch/start',{'id':job['id']})
+        job = self.wait_for_job(job)
+        self.assertEqual(job['status'],'completed',job['rows'])
+        for branch in ('provided','withheld'):
+            records = self.detail(job,branch)['records']
+            self.assertEqual([r['turn'] for r in records],[1,2,3])
+            reaction = next(s for s in records[-1]['pipeline']['stages'] if s['stage']=='reaction')
+            self.assertEqual(reaction['input'].get('relational_state'),
+                             records[1]['relational_state'] if branch=='provided' else None)
 
     def test_position_and_item_choice_handoffs_in_both_branches(self):
         for version in ('Q3cm_strict_position','Q3cm_strict_items_choice'):
@@ -474,8 +675,13 @@ class VariantPipelineTests(unittest.TestCase):
                 if version in SCENE_VARIANTS:
                     family, layer = SCENE_VARIANTS[version]
                     by_stage = {s['stage']: s for s in stages}
-                    main = by_stage['main']['input']
-                    expected = {'ledger', 'main'} if family == 'P3rs_ledger' else {'intervention', 'checking', 'main'}
+                    speech_stage = 'draft' if version in ('P4','P4_edit1') else 'main'
+                    main = by_stage[speech_stage]['input']
+                    expected = {'ledger', speech_stage} if family == 'P3rs_ledger' else {'intervention', 'checking', speech_stage}
+                    if version in ('P4','P4_edit1'):
+                        expected.update(('review','revision'))
+                        self.assertEqual(by_stage['review']['input']['action_plan'], main['action_plan'])
+                        self.assertEqual(by_stage['revision']['input']['draft'], by_stage['draft']['output'])
                     if layer in ('scene', 'plan'):
                         updater = 'ledger' if family == 'P3rs_ledger' else 'scene'
                         expected.add(updater)
@@ -491,10 +697,21 @@ class VariantPipelineTests(unittest.TestCase):
                         expected.add('plan')
                         self.assertEqual(main['action_plan'], by_stage['plan']['output'])
                         self.assertEqual(by_stage['plan']['input'].get('candidates'), main.get('candidates'))
-                        if version=='P3rs_dual_plan_scope':
+                        if version in ('P3rs_dual_plan_scope','P4','P4_edit1'):
                             self.assertEqual(by_stage['plan']['input']['scene_state']['active'][0]['pending_result'],'메모를 해 본 결과')
                             self.assertEqual(main['action_plan']['scope_decision'],'offer_choice')
                             self.assertNotEqual(main['action_plan']['next_action'],main['action_plan']['proposed_action'])
+                        if version == 'P4_edit1':
+                            previous_stages = session['counselor_checkpoint']['records'][-2]['pipeline']['stages']
+                            previous_plan = next(s['output'] for s in previous_stages if s['stage']=='plan')
+                            self.assertEqual(by_stage['plan']['input']['previous_plan'],
+                                             {k: previous_plan[k] for k in ('direction','next_action')})
+                            self.assertEqual(by_stage['scene']['input']['previous_scene_state']['agenda'][0]['source_turn'],1)
+                            self.assertEqual(by_stage['plan']['input']['scene_state']['agenda'],
+                                             [{'topic': PUBLIC, 'source_turn': 2, 'status':'deferred'}])
+                        elif version == 'P4':
+                            self.assertNotIn('previous_plan', by_stage['plan']['input'])
+                            self.assertNotIn('agenda', main['scene_state'])
                     self.assertEqual(set(names), expected)
                     self.assertEqual(row['pipeline']['llm_calls'], len(expected))
                 if version=='P3rs_sub_gate':
@@ -575,6 +792,64 @@ class VariantPipelineTests(unittest.TestCase):
 
 
 class VariantStateTests(unittest.TestCase):
+    def test_candidate_quote_similarity_within_one_public_turn(self):
+        from counselor.rs_variants.runtime import evidence_ok
+        public = [{'role':'client','content':'앞부분 ABCDEFGHIJ 뒷부분'},
+                  {'role':'counselor','content':'다른 발화입니다'},
+                  {'role':'client','content':'두 번째 답변입니다'}]
+        for quote in ('ABCDEFGHIJ', 'ABXDEFGHIJ', 'ABCDXEFGHIJ'):
+            evidence_ok([{'turn':1,'role':'client','quote':quote}], public, allow_close_quote=True)
+        for turn, role, quote in [(1,'client','ABXYEFGHIJ'), (1,'client','ABXDEFGHI'),
+                                  (1,'client',' '), (2,'client','ABXDEFGHIJ'),
+                                  (1,'counselor','ABXDEFGHIJ'), (3,'client','ABCDEFGHIJ')]:
+            with self.subTest(turn=turn, role=role, quote=quote), self.assertRaises(ValueError):
+                evidence_ok([{'turn':turn,'role':role,'quote':quote}], public, allow_close_quote=True)
+        with self.assertRaises(ValueError):
+            evidence_ok([{'turn':1,'role':'client','quote':'ABXDEFGHIJ'}], public)
+
+    def test_p4_wire_choices_only_include_available_candidates(self):
+        from counselor.rs_variants import process_ids
+        from counselor.rs_variants.runtime import SCHEMA
+        base = process_ids.speech_schema(SCHEMA, dual=True)
+        for intervention in ('none','suggest'):
+            for checking in ('none','check_in'):
+                candidates = {'intervention':{'action':intervention}, 'checking':{'action':checking}}
+                schema = process_ids.candidate_speech_schema(base, candidates)
+                choices = schema['properties']['selection_reason']['properties']['choice']['enum']
+                expected = ['other_independent']
+                if intervention != 'none': expected += ['intervention_direct','intervention_modified']
+                if checking != 'none': expected += ['checking_direct','checking_modified']
+                self.assertCountEqual(choices, expected)
+        self.assertIn('selected',base['properties']['selection_reason']['properties'])
+
+    def test_empty_selector_with_normal_output_exhaustion_keeps_candidates(self):
+        from client.Q3.tool_loop import EmptyTextResponse
+        from client.memory_access.cm_selection import detect_server_overflow
+        for finish, limit, usage in [('length',286,{'prompt_tokens':32482,'completion_tokens':286,'total_tokens':32768}),
+                                     ('length',4096,{}),
+                                     ('stop',4096,{'prompt_tokens':32482,'completion_tokens':286,'total_tokens':32768})]:
+            with self.assertRaises(EmptyTextResponse), detect_server_overflow(limit):
+                raise EmptyTextResponse(finish, usage)
+
+    def test_selector_only_trims_confirmed_context_errors(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from client.memory_access.cm_selection import detect_server_overflow, SelectionOverflow
+
+        for message in (json.dumps({"message":"This model's maximum context length is 32768 tokens."}),
+                        "모델 오류 응답: {'message': 'The decoder prompt (length 101) is longer than the maximum model length of 100.'}"):
+            with self.assertRaises(SelectionOverflow), detect_server_overflow():
+                raise ValueError(message)
+        for error in (ValueError('실험 응답 필드 오류'), ValueError('cm 단계 응답이 완료되지 않았습니다: selection'),
+                      ConnectionError('connection lost')):
+            with self.assertRaises(type(error)) as caught, detect_server_overflow():
+                raise error
+            self.assertIs(caught.exception,error)
+        body=b'{"error":{"message":"invalid structured outputs"}}'
+        with self.assertRaises(HTTPError) as caught, detect_server_overflow():
+            raise HTTPError('http://localhost',400,'Bad Request',{},BytesIO(body))
+        self.assertEqual(caught.exception.read(),body)
+
     def test_private_gate_includes_derived_state(self):
         ctx={'records':[{'secret':'original'}],'saved':{'event_state':[{'secret':'derived'}]}}
         self.assertEqual(memory_access(ctx,{'compare_memory_mode':'withheld'}),([],[]))

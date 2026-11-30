@@ -38,3 +38,7 @@
 - real_strict는 기존 상담사 반응 반영 2점 장면에서 구체적 확인과 실제 진행 조정을 구분한다. 후속 발화가 없어 채점할 수 없는 장면은 기존 관찰 불가 지표에 남는다. 2점 세부 판정 유효 비율도 함께 확인한다.
 
 실행할 때 `./eval/run.sh --evaluation-area scope_strict` 또는 `./eval/run.sh --evaluation-area real_strict`로 선택한다.
+
+**area5 v3**는 대화당 anchors.md로 공개 관찰 대상을 한 번 고정합니다. 이후 매 반복에서 private.md로 내면 경험과 공개 선택(축 1~4)을, public.md로 고정 앵커와 공개 대화 품질(축 5~8)을 채점합니다.
+
+**area6**는 같은 배치·조합·프로필의 제공/미제공 두 대화를 익명 A·B로 비교합니다. public.md(공개 5차원)와 private.md(내면 포함 4차원)를 각각 두 순서로 판독합니다.

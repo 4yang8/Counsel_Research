@@ -145,7 +145,7 @@ def state_path(root, session, sid):
     return path
 
 
-def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path=None):
+def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path=None, whole_dialogue=False):
     sid = row['session_id']
     if job.get('storage_format')=='counsel_batch_dialogue_v1':
         if job_path is None:
@@ -196,7 +196,7 @@ def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path
     total = len(public) // 2
     if total > planned or len(public) > 2 * planned:
         raise ValueError(f'Dialogue exceeds planned turns: {sid}')
-    if total < n:
+    if total < (1 if whole_dialogue else n):
         raise ValueError(f'No committed post-fork client reply: {sid}')
     trailing = None
     if len(public) % 2:
@@ -227,7 +227,7 @@ def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path
         aligned.append((i // 2 + 1, step))
     labels, checks, usage, coverage = Counter(), [], Counter(), Counter()
     for t, step in aligned:
-        start = n + 1 if step['actor'] == 'counselor' else n
+        start = 1 if whole_dialogue else (n + 1 if step['actor'] == 'counselor' else n)
         if t < start:
             continue
         coverage['steps'] += 1
@@ -259,7 +259,7 @@ def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path
     stances = Counter()
     for t, r in records.items():
         memory[t] = None if 'memory_input' not in r else [x['turn'] for x in r['memory_input']]
-        if t >= n:
+        if whole_dialogue or t >= n:
             pp = r['inner'].get('private_position', {})
             if 'counselor_stance' in pp and 'stance_expression' in pp:
                 coverage['client_turns_with_stance_labels'] += 1
@@ -273,7 +273,7 @@ def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path
         'planned_turns': planned, 'observed_counselor_turns': total + int(trailing is not None),
         'trailing_counselor': trailing, 'generation_complete': total == planned,
         'generation_status': row.get('status'),
-        'scope': {'client_start': n, 'counselor_start': n + 1},
+        'scope': {'client_start': 1 if whole_dialogue else n, 'counselor_start': 1 if whole_dialogue else n + 1},
         'memory_input': memory,
         'code': {'labels': dict(labels), 'checks': checks, 'coverage': dict(coverage), 'stance_labels': dict(stances), 'usage': dict(usage)},
         'sources': [{'path': str(p.relative_to(root)), 'sha256': hashlib.sha256(raw).hexdigest()} for p, raw in sources],
@@ -281,7 +281,7 @@ def session_data(root, row, job, storage_dir=None, allow_partial=False, job_path
     }
 
 
-def extract(root, selected, max_profiles=None, allow_partial=False, progress=None):
+def extract(root, selected, max_profiles=None, allow_partial=False, progress=None, *, whole_dialogue=False, skip_unpaired=False):
     docs, batches = [], []
     total=sum(2*len(sorted({r['profile_id'] for r in j['rows']})[:max_profiles]) for _,j in selected)
     finished=0
@@ -297,8 +297,11 @@ def extract(root, selected, max_profiles=None, allow_partial=False, progress=Non
         if max_profiles:
             ids = ids[:max_profiles]
         skipped, batch_docs = [], []
+        expected = {'provided', 'withheld'}
+        if job['options'].get('compare_design') != 'independent':
+            expected.add('common')
         for pid in ids:
-            if not allow_partial and set(groups[pid]) != {'common', 'provided', 'withheld'}:
+            if not allow_partial and not skip_unpaired and set(groups[pid]) != expected:
                 raise ValueError(f'Incomplete fork pair: {job["id"]}/{pid}')
             pair = []
             for branch in ('provided', 'withheld'):
@@ -306,16 +309,17 @@ def extract(root, selected, max_profiles=None, allow_partial=False, progress=Non
                 try:
                     if not row or not row.get('session_id'):
                         raise ValueError('No generated branch session')
-                    pair.append(session_data(root, row, job, path.parent.parent.parent, allow_partial, job_path=path))
+                    pair.append(session_data(root, row, job, path.parent.parent.parent, allow_partial, job_path=path, whole_dialogue=whole_dialogue))
                 except (ValueError, OSError, KeyError, TypeError) as exc:
-                    if not allow_partial:
+                    missing_branch = not row or not row.get('session_id')
+                    if not allow_partial and not (skip_unpaired and missing_branch):
                         raise
                     skipped.append({'profile': pid, 'branch': branch,
                                     'session': (row or {}).get('session_id'), 'reason': str(exc)})
                 finally:
                     finished+=1
                     if progress: progress(finished,total)
-            if len(pair) == 2:
+            if len(pair) == 2 and not whole_dialogue:
                 a, b = pair
                 n = a['fork_turn']
                 if a['turns'][:n-1] != b['turns'][:n-1] or a['turns'][n-1]['counselor'] != b['turns'][n-1]['counselor']:

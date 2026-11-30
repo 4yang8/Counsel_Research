@@ -6,6 +6,13 @@ from runtime.cancellation import Cancelled
 from runtime.tool_result_view import model_result
 
 
+class EmptyTextResponse(ValueError):
+    def __init__(self, finish_reason, usage):
+        super().__init__('텍스트 응답이 비어 있습니다. reasoning 또는 max_tokens 설정을 확인하세요.')
+        self.finish_reason = finish_reason
+        self.usage = usage
+
+
 def validate_messages(history, allow_empty=False):
     if not isinstance(history, list) or not history:
         raise ValueError('대화 메시지가 없습니다.')
@@ -111,7 +118,7 @@ def run_turn(config, payload, client, upstream, frames, inspect, emit, cancelled
             if finish == 'tool_calls':
                 raise ValueError('도구 호출 종료 신호가 있지만 파싱된 호출이 없습니다. vLLM parser/template 설정을 확인하세요.')
             if not content:
-                raise ValueError('텍스트 응답이 비어 있습니다. reasoning 또는 max_tokens 설정을 확인하세요.')
+                raise EmptyTextResponse(finish, total_usage)
             assistant = {'role':'assistant','content':content}
             transcript.append(assistant)
             emit('done', response=content, reasoning=reasoning, history=transcript,

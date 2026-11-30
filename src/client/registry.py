@@ -16,7 +16,7 @@ OPTIONAL_BLOCKS = ('system', 'task', 'profile', 'dialogue')
 
 def client_runtime(version):
     if version in MEMORY_ACCESS_VERSIONS:
-        from client.memory_access.runtime import RUNTIMES
+        from client.memory_access.catalog import RUNTIMES
         return RUNTIMES[version]
     if version in PAPER_VERSIONS:
         from client.paper_baselines.runtime import RUNTIMES

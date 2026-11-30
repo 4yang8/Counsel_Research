@@ -25,6 +25,8 @@ LABELS = {'common': '공통 구간', 'provided': '기록 제공', 'withheld': '�
 def plan(options, version=COMPARE_VERSION):
     """(version, branch, client turns generated in that session) for one profile."""
     n, turns = options['fork_turn'], options['turns']
+    if options.get('compare_design') == 'independent':
+        return [(version, branch, turns) for branch in BRANCHES]
     return [(version, 'common', n - 1),
             *((version, branch, turns - n + 1) for branch in BRANCHES)]
 

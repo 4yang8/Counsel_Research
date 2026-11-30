@@ -7,6 +7,12 @@ HERE = PROJECT_ROOT
 PRACTICE_VERSIONS = {'P1': P1, 'P2': P2, 'P3': P3, 'P3a': P3a, 'P3a_s1': P3a_s1, 'P3q': P3q, 'P3rs': P3rs, 'P3rs_sub': P3rs_sub, 'Q3calmit_counsel': Q3calmit_counsel}
 from .rs_variants.runtime import RUNTIMES as RS_RUNTIMES
 PRACTICE_VERSIONS.update(RS_RUNTIMES)
+from . import P4_neon, P4_neon2
+from . import P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3
+for module in (P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3):
+    PRACTICE_VERSIONS[module.runtime.version] = module
+PRACTICE_VERSIONS['P4_neon2'] = P4_neon2
+PRACTICE_VERSIONS['P4_neon'] = P4_neon
 SINGLE_PROMPT_PATHS = {
     'Q3inner_counsel': 'src/counselor/Q3inner_counsel/system.md',
     'Q3p6_counsel': 'src/counselor/Q3p6_counsel/system.md',

@@ -29,6 +29,20 @@ LABELS.update(dict(cm='compare memory · 입장 기록 기본형', cm_split='실
                    cm_temporal='과거 경험 / 현재 판단 분리', cm_state='사건별 내면 상태 갱신',
                    cm_tools='필요 시 과거 내면 조회 툴', cm_review='발화 초안 검토', cm_full='시간·반응·표현·검토·상태 통합'))
 LABELS.update({'Q3'+v:LABELS[v] for v in ALL_CM_VERSIONS if v.startswith('cm')})
+LABELS.update(Q4_neon3_base='침묵·단답 검토', Q4_neon3_pace='회기 시간 공유', Q4_neon3_covert='속마음 해설 완화')
+LABELS['Q4_neon2'] = '짧은 기억 단서 · 자율 원문 조회 · 내담자 시점 검토'
+LABELS['Q4_neon'] = '경량 색인 · 자율 기억 조회 · 공개 발화 검토'
+LABELS['Q4_neon7'] = '초반 경계 유지와 재확인'
+LABELS['Q4_neon6_harness3'] = '초반 핵심 노트 보호 · 1인칭 노트 문체 검토'
+LABELS['Q4_neon6_harness2'] = '초반 핵심 노트 보호 · 선택 갱신'
+LABELS['Q4_neon6_harness'] = '공개 회기 요약 · 자율 비공개 노트'
+LABELS['Q4_neon6'] = '짧은 발화 단서 · 의미 오류 전용 검토'
+LABELS['Q4_neon5'] = '일상어 내면·발화 · 프로필과 공개 범위에 맞춘 검토'
+LABELS['Q4_neon4'] = '자율 기억 조회 · 내면과 발화 분리 · 발화 후 상태 갱신'
+LABELS['Q4_edit3_pace'] = '경량 기억 선별 · 회기 시간 공유'
+LABELS['Q4_edit2'] = '전체 턴 경량 기억 선별 · 침묵·단답 검토'
+LABELS['Q4_edit1'] = '누적 관계 상태 보존 · 발화의 의도와 한정 범위 검토'
+LABELS['Q4'] = '반응·표현 분리 · 누적 관계 상태 · 공개 발화 검토'
 LABELS['Q3cm_strict'] = '관련 경험 전수 검토 · 반응/표현 분리 · 사건 갱신'
 LABELS['Q3cm_strict_compact'] = 'strict 기반 · 핵심 내면만 간결 기록 · 표현 근거 통합'
 LABELS['Q3cm_strict_items'] = 'strict 기반 · 비공개 항목 라우팅 · 공개/보류 횟수 관리'
@@ -176,6 +190,7 @@ def configure(config, body):
     body.setdefault('memory_selector_prompt',saved.get('selector_prompt') or selector_path(version).read_text())
     if not isinstance(body['memory_selector_prompt'],str) or not body['memory_selector_prompt'].strip():
         raise ValueError('기억 선별 프롬프트가 비어 있습니다.')
+    from .catalog import RUNTIMES
     body.setdefault('system_prompt',RUNTIMES[version].specification()['system_prompt'])
     if not isinstance(body['system_prompt'],str) or not body['system_prompt'].strip():
         raise ValueError('내담자 지침이 비어 있습니다.')
@@ -434,9 +449,12 @@ class MemoryRuntime:
             raise
 
 
-RUNTIMES={version:MemoryRuntime(version) for version in VERSIONS}
-from .cm_runtime import CompareRuntime
-RUNTIMES.update({version:CompareRuntime(version) for version in ALL_CM_VERSIONS if version != 'cm'})
+def __getattr__(name):
+    # Existing analysis code imports this registry from the historical module path.
+    if name == 'RUNTIMES':
+        from .catalog import RUNTIMES
+        return RUNTIMES
+    raise AttributeError(name)
 
 
 def snapshot(config,version,sid):

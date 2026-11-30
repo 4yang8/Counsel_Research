@@ -46,7 +46,7 @@ mode=independent: 두 후보를 채택하지 않고 별도 행동을 만듭니�
 '''
 
 
-def instructions(text, stage, dual=False):
+def instructions(text, stage, dual=False, candidate_choices=False):
     # Remove the stock contradictory clauses, including in frozen prompt bundles.
     lines = [line for line in text.splitlines()
              if not line.startswith(('- open_questions:', '- closed_questions:'))]
@@ -62,8 +62,26 @@ def instructions(text, stage, dual=False):
     if stage == 'followup':
         text += '\n후속 계획은 open_question 문구 대신 현재 사건의 open question_id를 선택합니다. new_work면 question_id는 빈 문자열입니다.\n'
     if dual and stage in ('main', 'draft', 'revision'):
-        text += DECISION_CONTRACT
+        if candidate_choices:
+            text += '''
+selection_reason.choice에서 이번 턴에 가능한 선택 하나를 고르세요.
+- *_direct는 후보의 action과 target_turn을 그대로 채택한 경우입니다.
+- *_modified는 해당 후보를 참고해 행동·대상·내용을 변경한 경우입니다. modification_reason에 무엇을 왜 바꿨는지 적으세요.
+- other_independent는 두 후보와 독립적으로 행동을 정한 경우입니다. direct와 independent의 modification_reason은 빈 문자열입니다.
+move와 대상은 실제 발화에 맞춰 기록하세요. checking의 미확인점을 이번 reaction_check에서 다루지 않으면 deferred_reason에 보류한 이유를 적으세요.
+'''
+        else:
+            text += DECISION_CONTRACT
     return text
+
+
+def candidate_speech_schema(speech, candidates):
+    choices = ['other_independent']
+    for name in candidates:
+        if candidates[name]['action'] != 'none':
+            choices.extend([name + '_direct', name + '_modified'])
+    decision = obj(choice=enum(*choices), reason=TEXT, modification_reason=TEXT, deferred_reason=TEXT)
+    return {**speech, 'properties': {**speech['properties'], 'selection_reason': decision}}
 
 
 def speech_schema(base, dual=False):

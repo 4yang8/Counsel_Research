@@ -18,7 +18,7 @@ from counselor.P1.runtime import write
 
 EVAL = PROJECT_ROOT / 'eval'
 LOCK = threading.RLock()
-ARTIFACTS = {'평가해석안내.md','durations.csv','counselor_transitions.csv','trait_ratings.csv','survival.csv','평가대상.md','report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv','paired_opportunities.csv','paired_scenes.csv','stage_intervals.csv','validation_issues.csv'}
+ARTIFACTS = {'summary.csv','pair_details.csv','평가해석안내.md','durations.csv','counselor_transitions.csv','trait_ratings.csv','survival.csv','평가대상.md','report.md','summary.json','metrics.csv','dialogue_metrics.csv','ratings.csv','events.csv','tasks.csv','paired_differences.csv','paired_opportunities.csv','paired_scenes.csv','stage_intervals.csv','validation_issues.csv'}
 
 
 def reserve_result(area):
@@ -149,7 +149,10 @@ def create(server, body):
         config[key]=profile_batch.integer(body,key,default,lo,hi)
     default_area=4 if config.get('evaluation_area')=='core' else config.get('evaluation_area',1)
     area=body.get('evaluation_area',default_area)
-    config['evaluation_area']=area if area in ('real','scope','real_strict','scope_strict') else profile_batch.integer(body,'evaluation_area',default_area,1,4)
+    if area in ('area5','area6'):
+        area = int(area[-1])
+        body = {**body, 'evaluation_area':area}
+    config['evaluation_area']=area if area in ('real','scope','real_strict','scope_strict') else profile_batch.integer(body,'evaluation_area',default_area,1,6)
     prepare=body.get('prepare_only',False)
     if type(prepare) is not bool: raise ValueError('준비 실행 여부를 확인하세요.')
     limit=body.get('max_profiles')
@@ -166,7 +169,7 @@ def create(server, body):
     if prepare: command+=['--prepare-only']
     job={'id':jid,'created_at':datetime.now(timezone.utc).isoformat(),'result_id':result_id,'selection':body.get('selection','latest'),
          'batches':rows,'config':config,'prepare_only':prepare,'max_profiles':limit,'cwd':str(EVAL),
-         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*(2 if config['evaluation_area'] in ('real','scope','real_strict','scope_strict') else 7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'],'command':command}
+         'estimated_tasks':sum(min(r['profiles'],limit or r['profiles']) for r in rows)*((2 if config['evaluation_area'] in ('real','scope','real_strict','scope_strict') else 7 if config['evaluation_area']==3 else 3 if config['evaluation_area'] in (2,4) else 4)*config['repeats'] + (2 if config['evaluation_area']==5 else 0)),'command':command}
     return launch(job)
 
 

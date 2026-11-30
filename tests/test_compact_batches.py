@@ -30,6 +30,34 @@ class CompactBatchTests(unittest.TestCase):
             if job['status'] not in ('running','stopping'):return job
             time.sleep(.03)
         self.fail('batch timeout')
+    def test_independent_matrix_has_two_full_sessions_and_evaluates_from_turn_one(self):
+        body={'profile_directory':profile_batch.DEFAULT_DIRECTORY,'filenames':['gold_ccd_profile_001.json'],
+              'clients':['Q4'],'counselors':['P4'],'turns':3,'concurrency':2,'retries':0}
+        group=json.loads(post(self.server,'/api/batch_matrix/create',body))
+        jid=group['batches'][0]
+        post(self.server,'/api/batch_matrix/start',{'id':group['id']})
+        for _ in range(500):
+            if self.get('/api/batch_matrix/job?id='+group['id'])['status'] not in ('running','stopping'):
+                break
+            time.sleep(.03)
+        job=profile_batch.read(self.server,jid)
+        self.assertEqual(job['status'],'completed',job['rows'])
+        self.assertEqual(job['options']['compare_design'],'independent')
+        self.assertEqual([r['branch'] for r in job['rows']],['provided','withheld'])
+        folder=profile_batch.directory(self.server,jid)
+        for row in job['rows']:
+            doc=batch_store.read_document(folder/row['dialogue_file'])
+            self.assertNotIn('parent_session',doc['session']['compare'])
+            self.assertNotIn('common_prefix',doc)
+            self.assertEqual([r['memory_mode'] for r in doc['client_state']['records']],[row['branch']]*3)
+        spec=importlib.util.spec_from_file_location('independent_eval_data',Path(__file__).parents[1]/'eval/data.py')
+        data=importlib.util.module_from_spec(spec);spec.loader.exec_module(data)
+        root=Path(self.server.storage_dir).parent
+        selected,_=data.discover(root,storage_roots=[self.server.storage_dir],batches=[jid])
+        docs,_=data.extract(root,selected)
+        self.assertEqual(len(docs),2)
+        self.assertTrue(all(d['total_turns']==3 and d['scope']['client_start']==1 for d in docs))
+
     def test_one_document_atomic_resume_and_eval(self):
         body={'profile_directory':profile_batch.DEFAULT_DIRECTORY,'filenames':['gold_ccd_profile_001.json'],
               'mode':'compare','compare_version':'Q3cm_state','counselor_version':'P3rs_followup',

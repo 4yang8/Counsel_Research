@@ -169,6 +169,12 @@ def generate(run):
 
     run = Path(run)
     manifest = read(run/'manifest.json')
+    if manifest.get('config',{}).get('evaluation_area') == 6:
+        from area6_report import generate as generate_pairs
+        return generate_pairs(run)
+    if manifest.get('config',{}).get('evaluation_area') == 5:
+        from area5_report import generate as generate_area5
+        return generate_area5(run)
     if manifest.get('config',{}).get('evaluation_area') in ('scope','scope_strict'):
         from scope_report import generate as generate_scope
         return generate_scope(run)

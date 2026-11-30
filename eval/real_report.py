@@ -14,39 +14,7 @@ from real_schema import STRICT_VERSION
 from output_layout import AXIS_DIR, COMBO_DIR, write_targets
 
 
-def generate(run):
-    from report import csv_write, draw_figures
-    from combo_figures import draw_combinations
-    from graph_guides import write_guide
-    run=Path(run); manifest=read(run/'manifest.json')
-    area = manifest['config'].get('evaluation_area','real')
-    strict = area == 'real_strict'
-    version = STRICT_VERSION if strict else RUBRIC_VERSION
-    definitions = real_strict_metrics if strict else real_metrics
-    metrics, axes = definitions.METRICS, definitions.AXES
-    if manifest['rubric_version']!=version: raise ValueError('real rubric version mismatch')
-    docs=documents(run,manifest); di={d['id']:d for d in docs}
-    tasks=[];events=[];issues=[];audits=[];samples=defaultdict(list)
-    for task in manifest['tasks']:
-        state=task_state(run,task);status=state.get('status','pending');error=state.get('error','');audit={}
-        if status=='completed':
-            try:
-                packet=input_packet(run,task)
-                result,audit=review(state['result'],packet,area);audits.append(audit)
-                doc=di[task['document']]
-                meta={k:doc[k] for k in ('batch','profile','client','counselor','branch')}
-                meta.update(document=doc['id'],repeat=task['repeat'])
-                for axis in (*AXIS_KEYS,'problems'):
-                    events.extend({**meta,'axis':axis,'data':json.dumps(row,ensure_ascii=False)} for row in result[axis])
-                for category in ('warnings','excluded'):
-                    issues.extend(dict(task=task['id'],category=category,detail=json.dumps(x,ensure_ascii=False)) for x in audit[category])
-                values = real_metrics.measure(result,packet)
-                if strict: values.update(real_strict_metrics.measure(result))
-                for key,value in values.items(): samples[doc['id'],task['repeat'],key]=value
-            except Exception as exc: status='invalid';error=str(exc)
-        tasks.append(dict(task=task['id'],document=task['document'],kind=task['kind'],repeat=task['repeat'],
-                          status=status,validation_quality=audit.get('quality',''),error=error,
-                          elapsed_seconds=state.get('elapsed_seconds')))
+def dialogue_summary(docs, manifest, metrics, samples):
     points=[]
     for doc in docs:
         for key in metrics:
@@ -93,6 +61,43 @@ def generate(run):
             paired.append(dict(batch=batch['id'],client=batch['client'],counselor=batch['counselor'],metric=key,
                                n_pairs=len(vs),provided_minus_withheld=statistics.mean(vs) if vs else None,
                                comparison='equal_scope_dialogue_descriptive_not_matched_events'))
+    return points,summary,pair_rows,paired,pair_skips
+
+
+def generate(run):
+    from report import csv_write, draw_figures
+    from combo_figures import draw_combinations
+    from graph_guides import write_guide
+    run=Path(run); manifest=read(run/'manifest.json')
+    area = manifest['config'].get('evaluation_area','real')
+    strict = area == 'real_strict'
+    version = STRICT_VERSION if strict else RUBRIC_VERSION
+    definitions = real_strict_metrics if strict else real_metrics
+    metrics, axes = definitions.METRICS, definitions.AXES
+    if manifest['rubric_version']!=version: raise ValueError('real rubric version mismatch')
+    docs=documents(run,manifest); di={d['id']:d for d in docs}
+    tasks=[];events=[];issues=[];audits=[];samples=defaultdict(list)
+    for task in manifest['tasks']:
+        state=task_state(run,task);status=state.get('status','pending');error=state.get('error','');audit={}
+        if status=='completed':
+            try:
+                packet=input_packet(run,task)
+                result,audit=review(state['result'],packet,area);audits.append(audit)
+                doc=di[task['document']]
+                meta={k:doc[k] for k in ('batch','profile','client','counselor','branch')}
+                meta.update(document=doc['id'],repeat=task['repeat'])
+                for axis in (*AXIS_KEYS,'problems'):
+                    events.extend({**meta,'axis':axis,'data':json.dumps(row,ensure_ascii=False)} for row in result[axis])
+                for category in ('warnings','excluded'):
+                    issues.extend(dict(task=task['id'],category=category,detail=json.dumps(x,ensure_ascii=False)) for x in audit[category])
+                values = real_metrics.measure(result,packet)
+                if strict: values.update(real_strict_metrics.measure(result))
+                for key,value in values.items(): samples[doc['id'],task['repeat'],key]=value
+            except Exception as exc: status='invalid';error=str(exc)
+        tasks.append(dict(task=task['id'],document=task['document'],kind=task['kind'],repeat=task['repeat'],
+                          status=status,validation_quality=audit.get('quality',''),error=error,
+                          elapsed_seconds=state.get('elapsed_seconds')))
+    points,summary,pair_rows,paired,pair_skips = dialogue_summary(docs,manifest,metrics,samples)
     for name,rows in [('tasks',tasks),('events',events),('validation_issues',issues),('dialogue_metrics',points),
                       ('metrics',summary),('paired_differences',paired),('paired_profiles',pair_rows),('paired_exclusions',pair_skips)]:
         csv_write(run/(name+'.csv'),rows)

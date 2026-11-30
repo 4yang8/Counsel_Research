@@ -82,6 +82,8 @@ def write_guide(run,area,axes,metrics):
     (Path(run)/'평가해석안내.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 
 
+from area5_metrics import GUIDES as AREA5_GUIDES
+GUIDES[5] = AREA5_GUIDES
 from real_metrics import GUIDES as REAL_GUIDES
 GUIDES['real'] = REAL_GUIDES
 from real_strict_metrics import GUIDES as REAL_STRICT_GUIDES

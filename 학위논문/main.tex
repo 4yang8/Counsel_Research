@@ -1,0 +1,52 @@
+% !TeX program = xelatex
+% 학위논문 디렉터리에서 latexmk -xelatex main.tex
+% 한글 집필본. 심사용 영문 원고를 완성할 때 제목, 초록, 서지정보와 서명 양식을 확인한다.
+\documentclass[a4paper,11pt,oneside,openany]{report}
+\usepackage{kotex}
+\usepackage{graphicx}
+
+\usepackage{fontspec}
+\usepackage[includeheadfoot,top=20mm,bottom=15mm,left=25mm,right=25mm,headheight=5mm,headsep=10mm,footskip=15mm]{geometry}
+\usepackage{booktabs,tabularx,setspace,titlesec,fancyhdr}
+\usepackage[unicode,hidelinks]{hyperref}
+\IfFileExists{UnBatang.ttf}{%
+  \setmainhangulfont[BoldFont=UnBatangBold.ttf,ItalicFont=UnBatang.ttf]{UnBatang.ttf}%
+}{}
+\input{metadata}
+\hypersetup{pdftitle={\TitleKO},pdfauthor={\AuthorKO}}
+\setstretch{1.42} % 11pt 본문에서 행간 약 1.7em
+\setlength{\emergencystretch}{2em}
+\renewcommand{\contentsname}{목차}
+\renewcommand{\bibname}{참고문헌}
+\titleformat{\chapter}[hang]{\fontsize{14}{19}\selectfont\bfseries}{제\thechapter 장}{1em}{}
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titlespacing*{\chapter}{0pt}{1em}{2em}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}\fancyfoot[C]{-\thepage-}}
+\pagestyle{plain}
+\newcommand{\blankleaf}{\clearpage\thispagestyle{empty}\null\clearpage}
+\newcommand{\backchapter}[1]{\chapter*{#1}\phantomsection\addcontentsline{toc}{chapter}{#1}}
+\begin{document}
+\hypersetup{pageanchor=false}
+\input{front/cover}
+\input{front/title}
+\input{front/approval}
+\input{front/certificate}
+\clearpage\pagenumbering{Roman}\hypersetup{pageanchor=true}
+\input{front/abstract}
+\blankleaf
+{\begin{singlespace}\tableofcontents\end{singlespace}}
+\clearpage\pagenumbering{arabic}
+\input{chapters/01-introduction}
+\input{chapters/02-related-work}
+\input{chapters/03-framework}
+\input{chapters/04-experiments}
+\input{chapters/05-results}
+\input{chapters/06-discussion}
+\input{chapters/07-conclusion}
+\input{back/summary}
+\input{back/references}
+\input{back/acknowledgements}
+\input{back/cv}
+\blankleaf
+\input{back/back-cover}
+\end{document}

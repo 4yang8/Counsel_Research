@@ -8,24 +8,21 @@
   "timeout_seconds": 1800,
   "max_input_chars": 180000,
   "counselors": [
-    "P3rs_ledger_guide",
-    "P3rs_ledger_scene",
-    "P3rs_ledger_plan",
-    "P3rs_dual_guide",
-    "P3rs_dual_scene",
-    "P3rs_dual_plan"
+    "P4_edit8",
+    "P4_neon8",
+    "P4_edit7_harness",
+    "P4_neon7_harness3"
   ],
   "clients": [
-    "Q3cm_state"
+    "Q4_neon7",
+    "Q4_neon6_harness3"
   ],
   "seed": 20261112,
   "batches": [
-    "1122_143239__01",
-    "1122_143239__02",
-    "1122_143239__03",
-    "1122_143239__04",
-    "1122_143239__05",
-    "1122_143239__06"
+    "1130_044321__01",
+    "1130_044321__02",
+    "1130_044420__01",
+    "1130_044420__02"
   ],
   "allow_partial": true
 }

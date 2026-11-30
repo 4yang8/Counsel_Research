@@ -14,7 +14,7 @@ from pathlib import Path
 import runtime.user_templates as user_templates
 from counselor.P3q.runtime import numbered, squash
 from runtime.cancellation import Cancelled
-from runtime import retry_feedback
+from runtime import generation_recovery as recovery, retry_feedback
 from counselor.rs_variants import followup, process
 from runtime.experiment_schema import validate
 
@@ -158,8 +158,13 @@ def call(config, backend, base_build, emit, cancelled, system, user, schema, pha
             for key, value in (chunk.get('usage') or {}).items():
                 if isinstance(value, int):
                     usage[key] = usage.get(key, 0) + value
-    if not complete or finish != 'stop' or not output.strip():
+    if not complete or finish not in ('stop', 'length') or not output.strip():
         raise ValueError(label + ' 모델 응답이 정상 완료되지 않았습니다: ' + str(finish))
+    if finish == 'length':
+        parsed = recovery.length_object(output, schema)
+        emit('model_result', phase=phase, iteration=1, response=output.strip(), reasoning=reasoning,
+             finish_reason=finish, recovered_length_whitespace=True)
+        return parsed, usage
     emit('model_result', phase=phase, iteration=1, response=output, reasoning=reasoning, finish_reason=finish)
     try:
         parsed = json.loads(output)

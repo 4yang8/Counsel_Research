@@ -28,6 +28,7 @@ ROOT = HERE.parent
 
 def implementation():
     files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py','real.py','real_schema.py','real_metrics.py','real_strict_metrics.py','real_report.py','scope_analysis.py','scope_report.py','scope_figures.py')]
+    files += sorted(HERE.glob('area5*.py')) + sorted(HERE.glob('area6*.py'))
     files += sorted((HERE/'prompts').rglob('*.md'))
     return {str(p.relative_to(HERE)):file_hash(p) for p in files}
 
@@ -113,7 +114,9 @@ def judge(run,task,config):
                                **({'fixed_anchors':p['anchors'],'anchor_selection_task':task['depends_on']} if task['kind'] in ('trajectory','core_trajectory') else {}),
                                **({'fixed_seeds':p['seeds'],'seed_selection_task':task['depends_on']} if task['kind']=='a3_process' else {})})
             return 'completed'
-    prompt=manifest['prompts']['common']+'\n\n'+manifest['prompts'][task['kind']]
+    prompt=manifest['prompts'][task['kind']]
+    if task['kind'] != 'area5_public_anchors':
+        prompt=manifest['prompts']['common']+'\n\n'+prompt
     prompt+='\n\n평가 입력 JSON:\n'+json.dumps(p,ensure_ascii=False)
     if task['kind'] in ('public','private'):
         required=[t['turn'] for t in p['turns'] if task['kind']=='private' or t['turn']>=p['scope']['counselor_start']]
@@ -125,18 +128,32 @@ def judge(run,task,config):
         prompt+='\n\n고정 추적 ID: '+json.dumps([a['id'] for a in p['anchors']])+'. 모든 ID에 정확히 하나의 traces 항목을 출력하라.'
     fingerprint=digest({'prompt':prompt,'model':config['model'],'effort':config['effort'],
                         'schema':SCHEMAS[task['kind']],'implementation':manifest['implementation']})
+    item_review = None
+    if task['kind'].startswith('area5_'):
+        from area5_validation import review as item_review
+    if task['kind'].startswith('area6_'):
+        from area6_validation import review as item_review
+    # Preserve raw ratings and a join-ready, validated projection for consumers.
+    project = bool(item_review and task['kind'] != 'area5_private')
     prior=task_state(run,task)
     if prior.get('status')=='completed' and prior.get('fingerprint')==fingerprint:
         try:
+            if item_review:
+                _, audit = item_review(prior.get('raw_result', prior['result']), p, task['kind'])
+                if audit['quality'] in ('complete', 'partial'):
+                    return 'cached_partial' if audit['quality'] == 'partial' else 'cached'
+                raise ValueError('No usable area5 observations')
             validate(prior['result'],p,task['kind'])
             return 'cached_partial' if prior.get('validation',{}).get('quality') in ('partial','unusable') else 'cached'
         except Exception:pass
     start=time.monotonic();error='';total_usage=dict(prior.get('usage') or {})
     history=list(prior.get('failed_attempts',[]))
     first=prior.get('attempt',0)+1
+    partial_response = None
     result=None
     for attempt in range(first,first+config['retries']+1):
         result=None
+        validation={}
         full_prompt=prompt+(f'\n\n직전 응답 검증 실패: {error}\n스키마와 근거/턴 규칙을 지켜 새로 평가하라.' if error else '')
         save_task(run,task,{'status':'running','fingerprint':fingerprint,'attempt':attempt,
                            'usage':total_usage,'failed_attempts':history})
@@ -161,8 +178,17 @@ def judge(run,task,config):
                     detail='\n'.join(message[:4000] for message in api_errors[-3:])
                     raise RuntimeError(f'codex exit {proc.returncode}: '+(detail+'\n'+tail if detail else tail))
                 result=read(answer_file)
-                validate(result,p,task['kind'])
-                validation={}
+                if item_review:
+                    clean, validation = item_review(result, p, task['kind'])
+                    if validation['quality'] != 'complete':
+                        if validation['quality'] == 'partial':
+                            partial_response = (result, clean, validation, attempt)
+                        if validation['quality'] == 'unusable' or attempt < first + config['retries']:
+                            issues = validation['dropped_items'][:3]
+                            raise ValueError('항목 판정 오류: ' + '; '.join(
+                                f"{i['path']} {i['reason']}" for i in issues))
+                else:
+                    validate(result,p,task['kind'])
                 if task['kind'] in ('real','real_strict'):
                     from real_schema import review as review_real
                     _,validation=review_real(result,p,task['kind'])
@@ -179,7 +205,8 @@ def judge(run,task,config):
                     validation={'quality':'complete','warnings':[{'code':'packet_id_echo_mismatch','returned':result.get('packet_id'),'assigned':p['packet_id']}]}
             save_task(run,task,{'status':'completed','fingerprint':fingerprint,'attempt':attempt,
                                'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
-                               'failed_attempts':history,'result':result,'validation':validation,
+                               'failed_attempts':history,'result':clean if project else result,'validation':validation,
+                               **({'raw_result':result} if project and result != clean else {}),
                                **({'fixed_anchors':p['anchors'],'anchor_selection_task':task['depends_on']} if task['kind'] in ('trajectory','core_trajectory') else {}),
                                **({'fixed_seeds':p['seeds'],'seed_selection_task':task['depends_on']} if task['kind']=='a3_process' else {})})
             return 'partial' if validation.get('quality') in ('partial','unusable') else 'completed'
@@ -189,7 +216,14 @@ def judge(run,task,config):
             fatal_runtime=isinstance(exc,RuntimeError) and any(x in error.lower() for x in ('unsupported','not supported','unauthorized','model not found','authentication','invalid_json_schema','invalid schema for response_format'))
             if fatal_runtime or error.startswith(('Input too large','Judge used tools')):
                 break
-    save_task(run,task,{'status':'failed','fingerprint':fingerprint,'error':error,'attempt':attempt,
+    if partial_response is not None:
+        raw, clean, audit, source_attempt = partial_response
+        save_task(run,task,{'status':'completed','fingerprint':fingerprint,'attempt':attempt,
+                           'result_attempt':source_attempt,'result':clean if project else raw,'validation':audit, **({'raw_result':raw} if project and raw != clean else {}),
+                           'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
+                           'failed_attempts':history})
+        return 'partial'
+    save_task(run,task,{'status':'failed',**({'validation':validation} if item_review and validation else {}),'fingerprint':fingerprint,'error':error,'attempt':attempt,
                        'elapsed_seconds':round(time.monotonic()-start,3),'usage':total_usage,
                        'failed_attempts':history,'unvalidated_result':result})
     return 'failed'
@@ -206,6 +240,12 @@ def stage_progress(label):
 
 
 def rubric_version(config):
+    if config.get('evaluation_area') == 6:
+        from area6_schema import RUBRIC_VERSION as version
+        return version
+    if config.get('evaluation_area') == 5:
+        from area5_schema import RUBRIC_VERSION as version
+        return version
     if config.get('evaluation_area')=='scope_strict':
         from scope_analysis import STRICT_VERSION as version
         return version
@@ -239,6 +279,12 @@ def rubric_prompts(config):
         return {'common':prompts['common'], area:prompts[base]+'\n\n'+supplement}
     if area in ('real','scope'):
         return {key:(HERE/f'prompts/{area}/{name}.md').read_text(encoding='utf-8') for key,name in [('common','common'),(area,'dialogue')]}
+    if area==6:
+        return {key:(HERE/'prompts/area6'/f'{name}.md').read_text(encoding='utf-8')
+                for key,name in [('common','common'),('area6_public_pair','public'),('area6_private_pair','private')]}
+    if area==5:
+        return {key:(HERE/'prompts/area5'/f'{name}.md').read_text(encoding='utf-8')
+                for key,name in [('common','common'),('area5_private','private'),('area5_public','public'),('area5_public_anchors','anchors')]}
     if area==4:
         return {('core_'+n if n!='common' else n):(HERE/f'prompts/core/{n}.md').read_text(encoding='utf-8') for n in ('common','anchors','trajectory')}
     names=('common','public','private') if area==1 else ('common','anchors','trajectory') if area==2 else ('common','seeds','process','counselor','traits')
@@ -251,7 +297,7 @@ def prepare(config,args):
         raise ValueError('batches must be a list of nonempty batch IDs')
     partial=config.get('allow_partial',False)
     selected,excluded=discover(ROOT,config['counselors'],config['clients'],batch_ids,getattr(args,'storage_root',None),allow_partial=partial,progress=stage_progress('평가 대상 배치 조회'))
-    docs,batches=extract(ROOT,selected,args.max_profiles,allow_partial=partial,progress=stage_progress('원본 대화·내면 읽기'))
+    docs,batches=extract(ROOT,selected,args.max_profiles,allow_partial=partial,progress=stage_progress('원본 대화·내면 읽기'), whole_dialogue=config.get('evaluation_area') in (5,6), skip_unpaired=config.get('evaluation_area') == 6)
     if not docs:
         raise ValueError('No evaluable post-fork dialogue snapshots: '+str([b['skipped_dialogues'] for b in batches]))
     explicit=getattr(args,'output_dir',None)
@@ -272,6 +318,12 @@ def prepare(config,args):
     if config.get('evaluation_area') in ('scope','scope_strict'):
         from scope_analysis import make_tasks
         tasks=make_tasks(docs,config['repeats'],config['evaluation_area'])
+    elif config.get('evaluation_area') == 6:
+        from area6 import make_tasks
+        tasks,skipped_pairs = make_tasks(docs,config['repeats'])
+    elif config.get('evaluation_area') == 5:
+        from area5 import make_tasks
+        tasks=make_tasks(docs,config['repeats'])
     elif config.get('evaluation_area') in ('real','real_strict'):
         from real import make_tasks
         tasks=make_tasks(docs,config['repeats'],config['evaluation_area'])
@@ -291,7 +343,11 @@ def prepare(config,args):
               'batches':batches,'excluded':excluded,'tasks':tasks,'implementation':implementation(),
               'prompts':rubric_prompts(config),
               'sample_limit':args.max_profiles,'complete_at_preparation':all(d['generation_complete'] for d in docs)}
+    if config.get('evaluation_area') == 6:
+        manifest['skipped_pairs'] = skipped_pairs
     initialize(run,manifest,docs,progress=stage_progress('평가 입력 스냅샷 저장'))
+    if config.get('evaluation_area') in (5,6):
+        write(run/'progress.json', dict(total=len(tasks),completed=0,failed=0,blocked=0,partial=0,finished=0))
     print(f'결과 폴더: {run}',flush=True)
     for b in batches:
         print(f'  {b["counselor"]} × {b["client"]}: {b["id"]}, {b["n_dialogues"]} dialogues ({b["n_partial_dialogues"]} partial, {len(b["skipped_dialogues"])} skipped), planned {b["turns"]} turns / fork {b["fork_turn"]}',flush=True)
@@ -315,11 +371,13 @@ def smoke(config, output_dir=None):
               'preflight':preflight(config),'tasks':tasks,
               'prompts':rubric_prompts(config)}
     doc={**p,'id':'synthetic','client':'synthetic','counselor':'synthetic','batch':'smoke','profile':'sample','branch':'synthetic'}
-    if config.get('evaluation_area',1) in (2,3,4,'real','scope','real_strict','scope_strict'):
+    if config.get('evaluation_area',1) in (2,3,4,5,'real','scope','real_strict','scope_strict'):
         if config['evaluation_area'] in ('scope','scope_strict'):
             from scope_analysis import make_tasks
         elif config['evaluation_area'] in ('real','real_strict'):
             from real import make_tasks
+        elif config['evaluation_area']==5:
+            from area5 import make_tasks
         elif config['evaluation_area']==4:
             from core import make_tasks
         elif config['evaluation_area']==3:
@@ -332,7 +390,13 @@ def smoke(config, output_dir=None):
         else:
             tasks=make_tasks([doc],1)
         manifest['tasks']=tasks
-    initialize(run,manifest,[doc])
+    docs = [doc]
+    if config.get('evaluation_area') == 6:
+        from area6 import make_tasks
+        docs = [dict(doc,id=uuid.uuid4().hex,branch=b) for b in ('provided','withheld')]
+        tasks,manifest['skipped_pairs'] = make_tasks(docs,1)
+        manifest['tasks'] = tasks
+    initialize(run,manifest,docs)
     failed=0
     for task in tasks:
         status=judge(run,task,config)
@@ -355,7 +419,7 @@ def argument_parser():
     for flag in ('workers','repeats','retries','timeout-seconds'):
         ap.add_argument('--'+flag,type=int)
     ap.add_argument('--model');ap.add_argument('--effort')
-    ap.add_argument('--evaluation-area',type=lambda x:x if x in ('real','scope','real_strict','scope_strict') else 4 if x=='core' else int(x),choices=(1,2,3,4,'real','scope','real_strict','scope_strict'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, real: 공개 대화의 맥락·상호작용 연결, scope: 상담scope유형분석, real_strict/scope_strict: 공개 근거 세부 판정')
+    ap.add_argument('--evaluation-area',type=lambda x:x if x in ('real','scope','real_strict','scope_strict') else 4 if x=='core' else 5 if x=='area5' else 6 if x=='area6' else int(x),choices=(1,2,3,4,5,6,'real','scope','real_strict','scope_strict'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, 5 또는 area5: 전체 대화 내면·공개 8축, 6: 대칭 페어 비교, real: 공개 대화의 맥락·상호작용 연결, scope: 상담scope유형분석, real_strict/scope_strict: 공개 근거 세부 판정')
     mode=ap.add_mutually_exclusive_group()
     mode.add_argument('--prepare-only','--dry-run',action='store_true',help='freeze inputs + prepare dialogue JSONs + code summaries + NA plots; no LLM calls')
     mode.add_argument('--resume',type=Path,help='retry missing/failed judgments from a frozen run')
@@ -368,9 +432,11 @@ def load_config(args):
     config=read(args.config)
     config.setdefault('evaluation_area',1)
     if getattr(args,'evaluation_area',None) is not None:config['evaluation_area']=args.evaluation_area
+    if config['evaluation_area']=='area6':config['evaluation_area']=6
+    if config['evaluation_area']=='area5':config['evaluation_area']=5
     if config['evaluation_area']=='core':config['evaluation_area']=4
-    if config['evaluation_area'] not in ('real','scope','real_strict','scope_strict') and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4)):
-        raise ValueError('evaluation_area must be 1, 2, 3, 4, core, real, scope, real_strict or scope_strict')
+    if config['evaluation_area'] not in ('real','scope','real_strict','scope_strict') and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4,5,6)):
+        raise ValueError('evaluation_area must be 1, 2, 3, 4, core, 5, area5, 6, area6, real, scope, real_strict or scope_strict')
     for key in ('model','effort','workers','repeats','retries','timeout_seconds'):
         if getattr(args,key) is not None:config[key]=getattr(args,key)
     for key in ('counselors','clients'):
@@ -424,10 +490,12 @@ def main(argv=None):
         seed_kind='a3_seeds' if area==3 else 'core_anchors' if area==4 else 'anchors'
         phases=([[t for t in tasks if t['kind']==seed_kind],
                  [t for t in tasks if t['kind']!=seed_kind]] if area in (2,3,4) else [tasks])
+        if area == 5:
+            phases = [[t for t in tasks if not t.get('depends_on')], [t for t in tasks if t.get('depends_on')]]
         for phase_index,phase in enumerate(phases):
             if not phase:continue
             if len(phases)>1:
-                print(f'\n{area_label(area)}: '+('공통 경험 선정' if phase_index==0 else '분기별 평가'),flush=True)
+                print(f'\n{area_label(area)}: '+(('내면 평가·공개 앵커 고정' if phase_index==0 else '공개 앵커 채점') if area==5 else ('공통 경험 선정' if phase_index==0 else '분기별 평가')),flush=True)
             # Smoke the first task before opening the full queue, as in area 1.
             remaining=phase
             if phase_index==0:

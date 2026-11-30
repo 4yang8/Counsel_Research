@@ -9,6 +9,8 @@ KST = timezone(timedelta(hours=9))
 
 
 def area_label(area):
+    if area == 'area6': return '평가영역6'
+    if area == 'area5': return '평가영역5'
     if area in ('real_strict','scope_strict'): return area_label(area.removesuffix('_strict'))+'_strict'
     if area=='scope': return '상담scope유형분석'
     if area=='real': return 'real평가영역'
@@ -16,8 +18,8 @@ def area_label(area):
 
 
 def reserve_run(parent, area, now=None):
-    if area not in (1, 2, 3, 4, 'core', 'real', 'scope', 'real_strict', 'scope_strict'):
-        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core), real, scope, real_strict, scope_strict 중 하나여야 합니다.')
+    if area not in (1, 2, 3, 4, 5, 6, 'area6', 'area5', 'core', 'real', 'scope', 'real_strict', 'scope_strict'):
+        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core), 5/area5, 6/area6, real, scope, real_strict, scope_strict 중 하나여야 합니다.')
     stamp = (now or datetime.now(KST)).astimezone(KST).strftime('%Y%m%d_%H%M%S')
     base = f'{stamp}_{area_label(area)}'
     parent = Path(parent)
@@ -66,6 +68,9 @@ def write_targets(run, manifest, docs, task_rows=None):
              '', '## 배치와 조합', '',
              '| 배치 | 내담자 | 상담사 | 제공 대화 | 미제공 대화 | 부분 생성 대화 | 분기 턴 | 계획 턴 |',
              '|---|---|---|---:|---:|---:|---:|---:|']
+    if area == 5:
+        lines = [line.replace('분기 대화','대화') if not line.startswith('- 공통 구간은') else
+                 '- 각 대화 전체를 독립적으로 읽습니다. 공개 앵커는 한 번 고정하고 매 반복에서 내면과 공개를 각각 채점합니다.' for line in lines]
     for b in manifest['batches']:
         ds = [d for d in docs if d['batch'] == b['id']]
         values = [b['id'], b['client'], b['counselor'],
@@ -88,6 +93,11 @@ def write_targets(run, manifest, docs, task_rows=None):
               '- 두 그래프는 동일 집계값을 사용합니다. 평가 불가(N/A)는 0점이 아닙니다.',
               '- 측정 목적·척도·가설 지지 방향과 한계는 평가해석안내.md를 참조하세요.',
               '- 세부 입력·프로필·원본 경로와 설정은 manifest.json, 평가 결과는 report.md와 대화별 JSON에 보존됩니다.']
+    if area == 6:
+        lines = [line for line in lines if not line.startswith('- 공통 구간은')]
+        lines[lines.index('## 그래프'):] = ['## 페어 비교 결과','',
+            'report.md와 summary.csv에서 전체·조합별 차원을 비교합니다. pair_details.csv에는 순서별 원 판정과 근거가 있습니다.',
+            'figures_조합별에는 전체 및 조합별 양순서 판정 분포를 저장합니다.']
     target = Path(run) / '평가대상.md'
     temp = target.with_suffix('.md.tmp')
     temp.write_text('\n'.join(lines) + '\n', encoding='utf-8')

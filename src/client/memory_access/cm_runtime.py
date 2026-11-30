@@ -4,6 +4,7 @@ All drafts and intermediate stages are local until the final atomic state write.
 Stored history is retained in both conditions, never silently erased on a fork.
 """
 import copy
+from contextlib import nullcontext
 import json
 import time
 from pathlib import Path
@@ -18,8 +19,10 @@ from .runtime import MemoryRuntime, STANCE_STAGE, COMMIT, context, source, load,
 from .memory import chunk, encode
 from .inner_router import route, main_source
 from . import cm_revision as v2
-from . import cm_items
-from . import STRICT_POSITION, ITEMS_CHOICE
+from runtime import generation_recovery as recovery
+from runtime.neon3 import session_progress
+from . import cm_items, cm_selection
+from . import NEON3_CLIENTS, STRICT_POSITION, ITEMS_CHOICE, RELATIONAL_VERSIONS
 
 ROOT=Path(__file__).resolve().parent.parent
 STAGES={
@@ -31,7 +34,12 @@ STAGES.update({'Q3'+v:stages for v,stages in list(STAGES.items())})
 STAGES['Q3cm_state']=('refresh','state')
 STAGES['Q3cm_strict']=('refresh','reaction','expression','state')
 STAGES['Q3cm_strict_compact']=STAGES['Q3cm_strict']
+for version in RELATIONAL_VERSIONS:
+    STAGES[version]=('refresh','reaction','expression','review','state')
 STAGES[STRICT_POSITION]=STAGES['Q3cm_strict']
+STAGES.update(dict.fromkeys(NEON3_CLIENTS, ('review',)))
+STAGES['Q4_neon7'] = STAGES['Q4_neon6_harness3'] = STAGES['Q4_neon6_harness2'] = STAGES['Q4_neon6_harness'] = STAGES['Q4_neon6'] = STAGES['Q4_neon5'] = STAGES['Q4_neon4'] = ('speech', 'review', 'state')
+STAGES['Q4_neon2'] = STAGES['Q4_neon'] = ('review',)
 for _version in cm_items.VERSIONS:
     STAGES[_version]=('refresh','item_route','reaction','expression','state','item_update')
 PP=STANCE_STAGE['function']['parameters']['properties']['private_position']['properties']
@@ -77,8 +85,17 @@ def bundle(version):
     return {s:(ROOT/version/(s+'.md')).read_text(encoding='utf-8') for s in STAGES[version]}
 
 
+def short_reply(text):
+    return sum(c.isalnum() for c in text) <= 3
+
+
+def check_revision(value):
+    if short_reply(value['utterance']):
+        raise ValueError('내담자의 현재 상태나 한정을 한 문장으로 전하세요.')
+
+
 def memory_access(ctx, body):
-    """Only this gate returns historical private information to a model stage."""
+    """Return historical private turns and events only in the provided branch."""
     provided=body['compare_memory_mode']=='provided'
     return (ctx['records'] if provided else [], ctx['saved'].get('event_state',[]) if provided else [])
 
@@ -106,11 +123,12 @@ class CompareRuntime(MemoryRuntime):
         self.kind=version[2:] if version.startswith('Q3cm') else version
         self.compact=version in ('Q3cm_strict_compact','Q3cm_strict_compact_items')
         self.itemized=version in cm_items.VERSIONS
-        if self.compact or self.itemized or version == STRICT_POSITION:self.kind='cm_strict'
+        if self.compact or self.itemized or version in (STRICT_POSITION, *RELATIONAL_VERSIONS):self.kind='cm_strict'
+        self.review_speech = 'review' in STAGES[version]
         if self.kind=='cm_tools':self.TOOLS.append(copy.deepcopy(READ))
         if self.kind in ('cm_split','cm_full','cm_strict'):
             self.TOOLS.append(tool('choose_client_expression','이미 형성한 실제 반응을 바꾸지 않고 이번 표현을 결정합니다.',EXPRESSION))
-        if self.kind in ('cm_review','cm_full'):
+        if self.review_speech:
             self.TOOLS.append(tool('draft_client_utterance','검토할 공개 발화 초안을 만듭니다. 아직 공개/저장하지 않습니다.',COMMIT['function']['parameters']))
 
     def specification(self):
@@ -126,7 +144,8 @@ class CompareRuntime(MemoryRuntime):
         body=config['_request_body']
         position = self.version == STRICT_POSITION
         choice = self.version == ITEMS_CHOICE
-        improved=position or choice or (v2.REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict'))
+        relational = self.version in RELATIONAL_VERSIONS
+        improved=relational or position or choice or (v2.REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict'))
         compact=improved and self.compact
         itemized=improved and self.itemized
         revised=improved or (REVISION in body.get('system_prompt','') and self.kind in ('cm','cm_split','cm_state','cm_strict'))
@@ -138,16 +157,22 @@ class CompareRuntime(MemoryRuntime):
         item_route={'candidates':[]};item_candidates=[]
         builder=reasoning_budget.wrap_builder(base_build,body.get('client_reasoning_budgets'))
         prompts=body.get('cm_prompts',{});available,prior_events=memory_access(ctx,body)
+        prior_relation = ctx['saved'].get('relational_state', {}) if relational and body['compare_memory_mode']=='provided' else {}
         refreshed=copy.deepcopy(prior_events);refresh_updates=[]
         inner_schema=with_links(STANCE_STAGE['function']['parameters']) if revised else STANCE_STAGE['function']['parameters']
         visible=[];requests=[];traces=[];usages={};selection={};retrievals=[]
         def event(section,action,data):emit('version_event',version=self.version,section=section,action=action,data=data)
-        def size(req):
-            if len(encode(req))>options['input_char_limit']:raise RuntimeError('cm 입력 길이 한도 초과. 자동 절삭하지 않았습니다.')
+        def size(req, selection=False):
+            if len(encode(req))>options['input_char_limit']:
+                if selection:
+                    raise cm_selection.SelectionOverflow('input_char_limit')
+                raise RuntimeError('cm 입력 길이 한도 초과. 자동 절삭하지 않았습니다.')
         def ask_once(stage,data,schema,as_tool=None,role='subagent',instruction=None,attempt=0):
             if cancelled():raise Cancelled('cm 단계 시작 전 중단')
             instruction=instruction if instruction is not None else prompts[stage]
-            if improved: instruction += v2.RULES
+            # Q4 only writes experience_links and experience_review during reaction.
+            if improved and (not relational or stage == 'reaction'):
+                instruction += v2.RULES
             definitions=[tool(as_tool,instruction,schema)] if as_tool else []
             req=builder(config,{'system_prompt':instruction,'messages':[{'role':'user','content':encode(data)}],
                 'generation':copy.deepcopy(body.get('generation',config.get('generation',{}))),
@@ -156,7 +181,9 @@ class CompareRuntime(MemoryRuntime):
                 req['tool_choice']={'type':'function','function':{'name':as_tool}};req['parallel_tool_calls']=False
             else:req['structured_outputs']={'json':wire(schema)}
             retry_feedback.inject(req,stage,data)
-            size(req);requests.append({'stage':stage,'payload':copy.deepcopy(req),**({'attempt':attempt} if improved else {})})
+            shrink_selection = relational and stage == 'selection'
+            size(req, selection=shrink_selection)
+            requests.append({'stage':stage,'payload':copy.deepcopy(req),**({'attempt':attempt} if improved else {})})
             final={};captured={};observed_usage={}
             class StageTool:
                 opts={'max_calls':1,'max_result_chars':4000000};requires_finalize=True
@@ -180,20 +207,29 @@ class CompareRuntime(MemoryRuntime):
                     raise ValueError('; '.join(c.get('text','') for c in result.get('content',[])) or 'cm 도구 응답 오류')
             stage_event('request',payload=copy.deepcopy(req),iteration=1)
             try:
-                run_turn(config,req,StageTool() if as_tool else None,upstream,frames,inspect,stage_event,cancelled,[])
+                with cm_selection.detect_server_overflow(req.get('max_tokens')) if shrink_selection else nullcontext():
+                    run_turn(config,req,StageTool() if as_tool else None,upstream,frames,inspect,stage_event,cancelled,[])
             finally:
                 if improved:
                     usage_key=stage if attempt==0 else stage+'_repair_'+str(attempt)
                     usages[usage_key]=final.get('usage') or observed_usage
-            if final.get('finish_reason')!='stop':raise ValueError('cm 단계 응답이 완료되지 않았습니다: '+stage)
-            parsed=captured if as_tool else parse_json(final['response'])
+            recovered = final.get('finish_reason') == 'length' and not as_tool
+            if recovered:
+                parsed = recovery.length_object(final['response'], schema)
+            elif final.get('finish_reason') == 'stop':
+                parsed = captured if as_tool else parse_json(final['response'])
+            else:
+                raise ValueError('cm 단계 응답이 완료되지 않았습니다: '+stage)
             validate(parsed,schema)
             if not improved: usages[stage]=final.get('usage',{})
-            traces.append({'stage':stage,'input':copy.deepcopy(data),'output':copy.deepcopy(parsed)})
+            traces.append({'stage':stage,'input':copy.deepcopy(data),'output':copy.deepcopy(parsed),
+                           **({'recovered_length_whitespace': True} if recovered else {})})
             return parsed
 
         def ask(stage,data,schema,as_tool=None,role='subagent',instruction=None,checker=None):
             working=copy.deepcopy(data)
+            if self.version == 'Q4_edit3_pace' and stage in ('reaction', 'expression', 'draft', 'review', 'revision', 'utterance'):
+                working['session_progress'] = session_progress(ctx['turn'], body.get('planned_turns', 30))
             for attempt in range(2 if improved else 1):
                 try:
                     with retry_feedback.stage(stage):
@@ -217,11 +253,13 @@ class CompareRuntime(MemoryRuntime):
                 traces.extend(tool_trace);requests.extend(tool_requests);usages['main']=usage
             else:
                 if available:
-                    schema=obj(turns={'type':'array','items':{'type':'integer','enum':[r['turn'] for r in available]},'maxItems':3,'uniqueItems':True})
-                    chosen=ask('selection',{**source(ctx,[chunk(r) for r in available]),'max_turns':3},schema,
-                               instruction=body['memory_selector_prompt'])
-                    visible=[chunk(r) for r in available if r['turn'] in chosen['turns']]
-                    selection={'selected_turns':chosen['turns'],'source_count':len(available)}
+                    def report_drop(drop):
+                        event('memory_access', 'selection_candidate_excluded', {'current_turn':ctx['turn'], **drop})
+                    args = (available, source(ctx, []), ask, body['memory_selector_prompt'])
+                    if self.version in ('Q4_edit2', 'Q4_edit3_pace'):
+                        visible, selection = cm_selection.select_compact(*args)
+                    else:
+                        visible, selection = cm_selection.select(*args, report_drop if relational else None)
                 data=main_source(ctx,visible)
                 if self.kind in ('cm_state','cm_full','cm_strict'):data['event_state']=copy.deepcopy(prior_events)
                 if improved:
@@ -241,6 +279,8 @@ class CompareRuntime(MemoryRuntime):
                     known={r['turn']:r for r in available if r['turn'] in {x['turn'] for x in visible}|{e['origin_turn'] for e in prior_events}}
                     refreshed=retry_feedback.checked('refresh',merge_state,prior_events,refresh_updates,known,ctx['turn'])
                     data['event_state']=v2.state_view(refreshed) if improved else copy.deepcopy(refreshed)
+                if prior_relation:
+                    data['relational_state'] = prior_relation
                 if itemized:
                     eligible=[x for x in item_history if x['status']!='disclosed']
                     if eligible:
@@ -292,14 +332,22 @@ class CompareRuntime(MemoryRuntime):
                     known={r['turn'] for r in visible}|{e['origin_turn'] for e in data.get('event_state',[])}
                     validate_links(staged['experience_links'],known,ctx['turn'],self.kind=='cm_strict')
                 event('appraisal','staged',staged)
-                draft_tool='draft_client_utterance' if self.kind in ('cm_review','cm_full') else 'commit_client_utterance'
+                draft_tool='draft_client_utterance' if self.review_speech else 'commit_client_utterance'
                 speech_input={**data,'current_inner':staged}
                 if improved:speech_input['expression_focus']=v2.expression_focus(staged)
                 speech=ask('draft' if draft_tool.startswith('draft') else 'utterance',speech_input,COMMIT['function']['parameters'],draft_tool,'main',body['system_prompt'])['utterance'].strip()
-                if self.kind in ('cm_review','cm_full'):
-                    review=ask('review',{**data,'current_inner':staged,'draft':speech},REVIEW)
+                if self.review_speech:
+                    review_input = {**data, 'current_inner':staged, 'draft':speech}
+                    if relational:
+                        review_input = {'public_dialogue':ctx['public'][-8:], 'current_inner':staged,
+                                        'expression_focus':speech_input['expression_focus'], 'draft':speech}
+                    review=ask('review',review_input,REVIEW)
+                    if self.version in ('Q4_edit2', 'Q4_edit3_pace') and short_reply(speech):
+                        review = {'decision':'revise', 'issues':[*review['issues'], {
+                            'problem':'무발화·단답', 'correction':'숨긴 이유를 추가하지 말고 이번에 전하려던 상태나 조건을 한 문장으로 표현하세요.'}]}
                     if review['decision']=='revise':
-                        speech=ask('revision',{**data,'current_inner':staged,'draft':speech,'review':review},COMMIT['function']['parameters'],'commit_client_utterance','main',body['system_prompt'])['utterance'].strip()
+                        speech=ask('revision',{**speech_input,'draft':speech,'review':review},COMMIT['function']['parameters'],'commit_client_utterance','main',body['system_prompt'],
+                                   checker=check_revision if self.version in ('Q4_edit2', 'Q4_edit3_pace') else None)['utterance'].strip()
             event('memory_access','injected',{'turn':ctx['turn'],'selected_turns':[r['turn'] for r in visible],'records':visible})
             record={'turn':ctx['turn'],'turn_id':config['_turn_info']['turn_id'],'inner':staged,'utterance':speech,
                     'counselor_utterance':ctx['public'][-1]['content'],'condition':self.version,'memory_mode':body['compare_memory_mode'],
@@ -315,8 +363,22 @@ class CompareRuntime(MemoryRuntime):
                 if improved:
                     update_source['previous_events']=v2.state_view(refreshed)
                     update_source['allowed_memory_turns']=known_ids
-                    updates=ask('state',update_source,v2.state_schema(refreshed,ctx['turn'],after=True),
+                    schema=v2.state_schema(refreshed,ctx['turn'],after=True)
+                    if relational:
+                        if prior_relation:
+                            update_source['relational_state'] = prior_relation
+                        schema=obj(**schema['properties'], relational_state=obj(
+                            perceived_counselor_attitude=v2.SHORT, trust_and_safety=v2.SHORT,
+                            unresolved_tension=v2.SHORT, active_boundaries=v2.SHORT))
+                        if self.version in ('Q4_edit1', 'Q4_edit2', 'Q4_edit3_pace'):
+                            schema = obj(**schema['properties'], relation_change_basis=obj(
+                                unresolved_tension=v2.SHORT, active_boundaries=v2.SHORT))
+                    updates=ask('state',update_source,schema,
                                 checker=lambda x:v2.check_state(x,refreshed,ctx['turn'],after=True))
+                    if self.version in ('Q4_edit1', 'Q4_edit2', 'Q4_edit3_pace'):
+                        for field, basis in updates['relation_change_basis'].items():
+                            if prior_relation.get(field) and not basis.strip():
+                                updates['relational_state'][field] = prior_relation[field]
                 else:updates=ask('state',update_source,STATE)
                 known={r['turn']:r for r in visible}
                 known.update({r['turn']:r for r in available if r['turn'] in {e['origin_turn'] for e in prior_events}})
@@ -347,6 +409,8 @@ class CompareRuntime(MemoryRuntime):
                 target=main_usage if stage.split('_repair_')[0] in main_stages else sub_usage
                 for k,v in usage.items():
                     if type(v) in (int,float):total[k]=total.get(k,0)+v;target[k]=target.get(k,0)+v
+            if relational:
+                record['relational_state'] = updates['relational_state']
             record.update(model_requests=requests,agent_usage=usages,
                           state_input=(v2.state_view(refreshed) if improved else copy.deepcopy(refreshed if revised else prior_events)) if self.kind in ('cm_state','cm_full','cm_strict') else [],
                           process_revision=v2.LABEL if improved else '20261113' if revised else 'legacy',
@@ -357,6 +421,8 @@ class CompareRuntime(MemoryRuntime):
                    'public_dialogue':ctx['public']+[{'role':'client','content':speech}], 'options':options,
                    'router_prompt':body['memory_router_prompt'],'selector_prompt':body['memory_selector_prompt'],
                    'cm_prompts':prompts,'event_state':events}
+            if relational:
+                saved['relational_state'] = record['relational_state']
             if itemized:saved['private_items']=private_items
             with LOCK:
                 sid=config['_turn_info']['session_id']

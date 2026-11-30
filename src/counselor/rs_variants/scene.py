@@ -13,3 +13,11 @@ SCOPE_ENTRY = obj(**ENTRY['properties'], agreement_basis=NOTE, pending_result=NO
 SCOPE_STATE = obj(active=array(SCOPE_ENTRY, 1), deferred=array(SCOPE_ENTRY, 2))
 SCOPE_PLAN = obj(**PLAN['properties'], proposed_action=NOTE,
                  scope_decision=enum('ordinary', 'within_scope', 'offer_choice', 'respect_limit'))
+
+
+def public_agenda_state(client_turns):
+    """A topic must point back to an existing public client reply."""
+    entry = obj(topic={**NOTE, 'minLength': 1},
+                source_turn={'type': 'integer', 'minimum': 1, 'maximum': max(1, client_turns)},
+                status=enum('open', 'deferred'))
+    return obj(**SCOPE_STATE['properties'], agenda=array(entry, 4 if client_turns else 0))

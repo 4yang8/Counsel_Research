@@ -237,6 +237,31 @@ def stop(server, gid):
         return public(server, group)
 
 
+def generation_activity(server, *, stop_all=False):
+    """Count live generation coordinators, including jobs outside the current UI selection."""
+    with server.batch_lock:
+        groups = set()
+        standalone = set()
+        changed = []
+        for workers, ids, persist in ((server.matrix_workers, groups, save),
+                                     (server.batch_workers, standalone, batches.save)):
+            for jid, worker in workers.items():
+                if not worker['thread'].is_alive():
+                    continue
+                job = worker['job']
+                if job.get('group_id'):
+                    groups.add(job['group_id'])
+                else:
+                    ids.add(jid)
+                if stop_all and job['status'] == 'running':
+                    worker['flag'].set()
+                    job['status'] = 'stopping'
+                    changed.append((persist, job))
+        for persist, job in changed:
+            persist(server, job)
+        return {'groups': sorted(groups), 'standalone': sorted(standalone)}
+
+
 def handle_get(handler):
     parts = urlsplit(handler.path)
     if not parts.path.startswith('/api/batch_matrix/'): return False
@@ -246,6 +271,8 @@ def handle_get(handler):
                 rows = [read(handler.server,json.loads(p.read_text())['id']) for p in batch_store.group_paths(handler.server.storage_roots)
                         if json.loads(p.read_text()).get('kind')!='single']
                 result = {'jobs': sorted(rows, key=lambda r:r['created_at'], reverse=True)}
+            elif parts.path.endswith('/activity'):
+                result = generation_activity(handler.server)
             elif parts.path.endswith('/job'):
                 result = public(handler.server, read(handler.server, parse_qs(parts.query).get('id',[''])[0]))
             else: raise ValueError('지원하지 않는 조합 작업 경로입니다.')
@@ -269,6 +296,7 @@ def handle_post(handler, backend, runtime, builder):
         elif handler.path.endswith('/concurrency'): result = configure_concurrency(handler.server, body.get('id'), body.get('concurrency'))
         elif handler.path.endswith('/servers'): result = configure_servers(handler.server, body.get('id'), body.get('model_servers'))
         elif handler.path.endswith('/stop'): result = stop(handler.server, body.get('id'))
+        elif handler.path.endswith('/stop_all'): result = generation_activity(handler.server, stop_all=True)
         else: raise ValueError('지원하지 않는 조합 작업 경로입니다.')
         handler.json_response(result)
     except (ValueError, OSError, KeyError, TypeError) as exc: handler.json_response({'error':str(exc)},400)

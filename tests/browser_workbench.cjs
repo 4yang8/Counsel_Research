@@ -14,24 +14,30 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict');
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_compact]',x=>x.length),1);
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_items]',x=>x.length),1);
   assert.equal(await production.$$eval('#matrix-clients input[value=Q3cm_strict_compact_items]',x=>x.length),1);
-  for(const version of ['Q3cm_strict_position','Q3cm_strict_items_choice']){
+  for(const version of ['Q3cm_strict_position','Q3cm_strict_items_choice','Q4_edit1','Q4_edit2','Q4_neon2','Q4_neon3_base','Q4_neon3_pace','Q4_neon3_covert','Q4_edit3_pace','Q4_neon4','Q4_neon5']){
     assert.equal(await production.$$eval('#matrix-clients input[value='+version+']',x=>x.length),1);
   }
   assert.equal(await production.$$eval('#matrix-counselors input[value=P3rs_followup]',x=>x.length),1);
   assert.equal(await production.$$eval('#matrix-counselors input[value=P3rs_dual_plan_scope]',x=>x.length),1);
+  for(const version of ['P4_edit2','P4_edit3','P4_edit4','P4_neon2','P4_neon3_base','P4_neon3_pace','P4_neon3_arc','P4_edit5','P4_neon4', 'P4_neon5','P4_edit6','P4_neon6']){
+    assert.equal(await production.$$eval('#matrix-counselors input[value='+version+']',x=>x.length),1);
+  }
   await production.click('#matrix-clients-none');await production.click('#matrix-clients input[value=Q3cm_strict_items]');await production.click('#matrix-clients input[value=Q3cm_strict_compact_items]');
   await production.click('#matrix-counselors-none');await production.click('#matrix-counselors input[value=P3rs]');await production.click('#matrix-counselors input[value=P3rs_sub_gate]');
   await production.click('#select-none');await production.click('#profiles input');
+  assert.equal(await production.$eval('#compare-design',e=>e.value),'independent');
+  assert.match(await production.$eval('#estimate',e=>e.textContent),/총 8개 세션/);
+  await production.select('#compare-design','fork');
   for(const [id,value] of [['turns','3'],['fork-turn','2'],['concurrency','2'],['retries','0']])await production.$eval('#'+id,(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},value);
   assert.match(await production.$eval('#estimate',e=>e.textContent),/4개 배치/);
-  await production.click('#create');await production.waitForFunction(()=>document.querySelector('#status').textContent.includes('4개 조합'));
+  await production.click('#create');await production.waitForFunction(()=>document.querySelector('[data-field=status]')?.textContent.includes('4개 조합'));
   await page.click('#work-tab-lab');await page.click('#work-tab-production');
-  await production.waitForFunction(()=>document.querySelector('#status').textContent.includes('성공 세션 12/12'),{timeout:60000});
-  assert.equal(await production.$eval('#turn-progress',e=>e.value),100);
-  const ids=await production.$$eval('#rows tr',rows=>rows.map(r=>r.cells[0].textContent));assert.equal(new Set(ids).size,4);ids.forEach(id=>assert.match(id,/^\d{4}_\d{6}(?:_\d+)?(?:__\d+)?$/));
+  await production.waitForFunction(()=>document.querySelector('[data-field=status]')?.textContent.includes('성공 세션 12/12'),{timeout:60000});
+  assert.equal(await production.$eval('[data-field=turn-progress]',e=>e.value),100);
+  const ids=await production.$$eval('[data-field=rows] tr',rows=>rows.map(r=>r.cells[0].textContent));assert.equal(new Set(ids).size,4);ids.forEach(id=>assert.match(id,/^\d{4}_\d{6}(?:_\d+)?(?:__\d+)?$/));
   await page.screenshot({path:'/tmp/workbench-production.png',fullPage:true});
-  await production.click('#rows button');await production.waitForSelector('#detail[open]');
-  const detail=await (await production.$('#detail-body iframe')).contentFrame();await detail.waitForFunction(()=>document.querySelector('#status').textContent.includes('성공 3/3'));
+  await production.click('.batch-results summary');await production.click('[data-field=rows] button');await production.waitForSelector('#detail[open]');
+  const detail=await (await production.$('#detail-body iframe')).contentFrame();await detail.waitForFunction(()=>document.querySelector('[data-field=status]')?.textContent.includes('성공 3/3'));
   await production.click('#close-detail');
   await page.click('#work-tab-evaluation');
   const evaluation=await (await page.$('#work-evaluation iframe')).contentFrame();
@@ -67,7 +73,7 @@ const {spawn}=require('child_process'),assert=require('node:assert/strict');
   if(await restored.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))console.error('Mobile overflow',await restored.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+2).map(e=>({tag:e.tagName,id:e.id,cls:e.className,width:e.getBoundingClientRect().width,text:e.textContent.slice(0,120)})).slice(0,25)})));
   assert.equal(await restored.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
   await page.click('#work-tab-production');const restoredProduction=await (await page.$('#work-production iframe')).contentFrame();
-  await restoredProduction.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('성공 세션 12/12')).catch(async e=>{console.error('Restored generation:',await restoredProduction.evaluate(()=>document.body.innerText),errors);throw e;});
+  await restoredProduction.waitForFunction(()=>document.querySelector('[data-field=status]')?.textContent.includes('성공 세션 12/12')).catch(async e=>{console.error('Restored generation:',await restoredProduction.evaluate(()=>document.body.innerText),errors);throw e;});
   assert.equal(await restoredProduction.$eval('#directory',e=>e.value),'/missing/profile-test');
   assert.equal(await restoredProduction.$eval('#concurrency',e=>e.value),'7');
   assert.equal(await restoredProduction.$eval('#model-server-list .server-kind',e=>e.value),'lan');

@@ -18,8 +18,8 @@ HERE = Path(__file__).resolve().parent
 csv.field_size_limit(32 * 1024 * 1024)
 FIELDS = ('document', 'batch', 'client', 'counselor', 'profile', 'branch', 'generation_complete')
 MODULES = {'1': 'report', '2': 'area2_report', '3': 'area3_metrics',
-           '4': 'core_metrics', 'real': 'real_metrics', 'real_strict':'real_strict_metrics'}
-AREAS = {'1': '평가영역 1', '2': '평가영역 2', '3': '평가영역 3', '4': '핵심평가영역',
+           '5': 'area5_metrics', '4': 'core_metrics', 'real': 'real_metrics', 'real_strict':'real_strict_metrics'}
+AREAS = {'6':'평가영역 6 · 대칭 페어 비교', '1': '평가영역 1', '2': '평가영역 2', '3': '평가영역 3', '4': '핵심평가영역', '5': '평가영역 5 · 전체 대화 8축',
          'real': 'real · 공개 대화', 'scope': '상담 scope 유형분석', 'real_strict':'real_strict · 상담사 확인과 조정', 'scope_strict':'scope_strict · 후반 연결'}
 WINDOWS = {'all': '전체 대화', 'shared_origin': '공통에서 열린 장면', 'post_new': '분기 후 열린 장면',
            'common_once': '공통에서 열린 장면 · 중복 제거'}
@@ -38,6 +38,13 @@ def number(s):
 
 
 def area_of(run):
+    if (run / 'report.md').is_file():
+        with (run / 'report.md').open(encoding='utf-8') as report:
+            title = report.readline()
+            if title.startswith('# 평가영역6 '):
+                return '6'
+            if title.startswith('# 평가영역5 '):
+                return '5'
     for file, area in [('paired_scenes.csv', 'scope'), ('paired_exclusions.csv', 'real'),
                        ('durations.csv', '3'), ('paired_opportunities.csv', '2')]:
         if (run / file).is_file():
@@ -72,12 +79,27 @@ def metadata(run):
         spec = STRICT_SCOPE_AXES if area=='scope_strict' else SCOPE_AXES
         return dict(area=area, kinds=TYPES, windows=WINDOWS,
                     axes={k:dict(label=label, categories=cats) for k,(label,cats) in spec.items()})
+    if area == '6':
+        from area6_schema import DIMS
+        from area6_metrics import OUTCOMES
+        metrics = {dim:dict(label=label,unit='rate',axis='공개 대화' if kind=='area6_public_pair' else '내면 포함',
+                            guide=['같은 두 대화의 순서를 바꾼 뒤 양쪽 판정을 합칩니다.',
+                                   '유효한 양순서 판독 쌍 중 해당 결과의 비율입니다.',
+                                   '제공 일치 승이 미제공 일치 승보다 자주 관찰되는지, 순서 뒤집힘은 얼마나 많은지 함께 보세요.'])
+                   for kind,dims in DIMS.items() for dim,label in dims.items()}
+        return dict(area=area,metrics=metrics,outcomes=OUTCOMES)
     mod = importlib.import_module(MODULES[area])
     axes = {}
     for filename, title, keys in mod.AXES:
         guide = GUIDES[int(area) if area.isdigit() else area][guide_index(filename)]
         for key in keys:
             axes[key] = (title, guide)
+    if area == '5':
+        for key, index in mod.AXIS_FOR.items():
+            guide = mod.GUIDES[index-1]
+            if key in mod.EMERGENT:
+                guide = (guide[0], mod.EMERGENT_DENOMINATORS[key], guide[2])
+            axes[key] = (mod.TITLES[index-1], guide)
     saved = {r['metric']:r.get('units') for r in rows(run / 'metrics.csv')}
     available = {r['metric'] for r in dialogue_rows(run)}
     metrics = {}
@@ -155,7 +177,7 @@ def scope_points(run, q):
 def points(run, q):
     if area_of(run) in ('scope','scope_strict'):
         return scope_points(run, q)
-    return [{**{k:r.get(k) for k in FIELDS}, 'value':number(r['value']),
+    return [{**{k:r.get(k) for k in FIELDS}, **({'repeat':r['repeat']} if 'repeat' in r else {}), 'value':number(r['value']),
              'n':number(r.get('numerator')), 'd':number(r.get('denominator'))}
             for r in dialogue_rows(run) if r['metric'] == q['metric']]
 
@@ -182,8 +204,12 @@ def matching_document(run, source, document):
     original = next((r for r in dialogue_rows(source) if r['document'] == document), None)
     if original is None:
         raise ValueError('선택한 대화가 없습니다.')
-    candidates = {r['document'] for r in dialogue_rows(run)
-                  if all(r[k] == original[k] for k in identity)}
+    # A pair result's primary document is always the provided dialogue.
+    from area6_metrics import OUTCOMES
+    def key(row):
+        return tuple('provided' if k=='branch' and row[k] in OUTCOMES else row[k] for k in identity)
+    source_key = key(original)
+    candidates = {r['document'] for r in dialogue_rows(run) if key(r)==source_key}
     if not candidates:
         return None
     turns = public_transcripts(source)[document]
@@ -194,7 +220,12 @@ def matching_document(run, source, document):
 def detail(run, document):
     turns = public_transcripts(run)[document]
     judgments = events(run).get(document, [])
-    return dict(turns=turns, events=[{k:v for k,v in r.items() if k not in FIELDS} for r in judgments])
+    extra = {}
+    if area_of(run)=='6':
+        peer = next((r['peer'] for r in rows(run/'pair_details.csv') if r['document']==document),None)
+        if peer:
+            extra['peer_turns'] = public_transcripts(run)[peer]
+    return dict(**extra, turns=turns, events=[{k:v for k,v in r.items() if k not in FIELDS} for r in judgments])
 
 
 class Handler(BaseHTTPRequestHandler):

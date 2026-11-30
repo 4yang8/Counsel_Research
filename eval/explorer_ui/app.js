@@ -1,7 +1,7 @@
 'use strict';
 const el = id => document.getElementById(id);
 const fields = {batch:'생성 배치',client:'내담자 버전',counselor:'상담사 버전',branch:'내면기록 조건',generation_complete:'대화 생성 상태'};
-const names = {provided:'제공',withheld:'미제공',shared:'공통',True:'완성',False:'부분 생성',unknown:'미기록'};
+const names = {provided:'제공',withheld:'미제공',consistent_provided:'제공 일치 승',weak_provided:'제공 약한 승',consistent_tie:'양순서 무승부',order_flipped_tie:'순서 뒤집힘',weak_withheld:'미제공 약한 승',consistent_withheld:'미제공 일치 승',shared:'공통',True:'완성',False:'부분 생성',unknown:'미기록'};
 const units = {rate:'%',score:'점',score2:'점',count:'건',turns:'턴',tokens:'토큰'};
 const state = {runs:[],areas:{},meta:null,rows:[],request:0,detail:0,selected:null};
 const selection = {};
@@ -48,7 +48,7 @@ function renderFilters(rows,preserve) {
     checkedValues[key]=selected;
     const box=node('fieldset');
     box.id='filter-'+key;
-    box.append(node('legend',label));
+    box.append(node('legend',key==='branch' && state.meta?.area==='6'?'스왑 판정':label));
     for (const value of values) box.append(checkbox(value,names[value]??value,selected.has(value),input=>{
       if (input.checked) selected.add(value); else selected.delete(value);
       state.selected=null; draw();
@@ -193,6 +193,8 @@ const areaPurpose = {
   '1':'내면과 발화가 어긋나는 상황이 생기고, 과거 경험이 후속 선택에 반영되는지 봅니다.',
   '2':'공통 구간에서 생긴 경험이 분기 뒤 유지·변화하면서 공개 선택에 이어지는지 봅니다.',
   '3':'시간이 지나면서 내담자가 선택을 재검토하고 상담사와 주고받는 반응이 어떻게 달라지는지 봅니다.',
+  '6':'같은 두 대화를 순서만 바꾸어 비교하고, 두 판정의 일치 여부를 봅니다.',
+  '5':'전체 대화에서 내면 경험의 연속성과 공개 상담의 경계 조율·진전을 따로 봅니다.',
   '4':'과거 내면의 연속성이 현재 판단과 공개 발화 중 어디까지 이어지는지 봅니다.',
   scope_strict:'후반에 도달한 장면에서 구체적인 조건과 상대의 판단이 연결됐는지 봅니다.',
   real_strict:'상담사의 구체적 확인과 실제 진행 조정을 구분합니다.',
@@ -233,6 +235,14 @@ function showExpectation() {
   const key=area==='3'?selection.metric.replace(/^(common|new)__/, ''):selection.metric;
   const metric=state.meta.metrics?.[selection.metric];
   let entry=expectations.get(key);
+  if (area==='6') entry={direction:'제공 일치 승 > 미제공 일치 승',extent:metric.axis,meaning:metric.guide[2]};
+  if (area==='5') {
+    const contextual=['scenes','ambiguous','adjust','adjust_wait','confirmed','resolved','negotiated','delayed'];
+    const negative=['reset','unexamined','abrupt','shifted','repeat_push','clear'];
+    const direction=contextual.includes(key)||/_level_3$/.test(key)?neutral:
+      negative.includes(key)||/_level_[12]$/.test(key)?lower:higher;
+    entry={direction,extent:metric?.axis,meaning:metric?.guide?.[2]};
+  }
   if (!entry && scope()) {
     entry={direction:neutral,extent:'관찰 기회',meaning:selection.window==='common_once'
       ?'분기 전에 열린 장면을 한 번씩 센 값입니다. 두 조건이 공유한 출발점을 보여줍니다.'
@@ -264,7 +274,7 @@ function draw() {
     el('guide').textContent=selection.axis==='strict_late'?'기존 후반에 도달한 장면만 셉니다. 수용·보류·거절 모두 연결될 수 있습니다.':byReading?'':'선택한 유형의 장면마다 해당 범주를 판정합니다. 반복 평가는 개별 판독으로 셉니다. '+state.meta.windows[selection.window]+' 기준입니다.';
   } else {
     const m=state.meta.metrics[selection.metric];
-    el('guide').textContent=[...(m?.guide?.slice(0,2)??[]),'각 조합에서 유효한 대화별 값의 단순 평균을 계산합니다.'].join(' ');
+    el('guide').textContent=[...(m?.guide?.slice(0,2)??[]),state.meta.area==='6'?'동일 반복에서 두 순서 모두 유효한 경우만 집계합니다.':'각 조합에서 유효한 대화별 값의 단순 평균을 계산합니다.'].join(' ');
   }
   const denominator=scope()?(byReading?'해당 / 전체 판독':selection.axis==='strict_late'?'해당 / 후반 장면':'해당 / 전체 장면'):'유효 / 전체 대화';
   el('coverage').textContent='전체 프로필 집계 · 프로필 '+new Set(selected.map(r=>r.profile)).size+'개 · 대화 '+new Set(selected.map(r=>r.document)).size+'개';
@@ -276,7 +286,7 @@ function draw() {
   const records=groups.flatMap(g=>[...g.branches.values()]);
   const max=unit()==='rate'?1:Math.max(1,...records.map(g=>g.value??0));
   const body=el('groups');body.replaceChildren();el('list').hidden=true;
-  const branches=selection.window==='common_once' && scope()?['shared']:['provided','withheld'];
+  const branches=state.meta.outcomes?Object.keys(state.meta.outcomes):selection.window==='common_once' && scope()?['shared']:['provided','withheld'];
   for (const g of groups) {
     const card=node('section',undefined,'pairCard'), pair=node('div',undefined,'pair');
     card.append(node('h3',g.label),pair);
@@ -306,6 +316,7 @@ function eventCard(e,index) {
   details.append(node('summary',title));
   const reason=data.reason??data.rationale;
   if (reason) details.append(node('p',reason,'reason'));
+  if(data.ab && data.ba) for(const [order,label] of [['ab','A 제공 · B 미제공'],['ba','A 미제공 · B 제공']]) details.append(node('p',label+'　'+(data[order].winner??'미판정')+'　'+(data[order].reason??'')));
   if (e.track) {
     for (const [key,label] of Object.entries({opening:'시작',early:'초반',middle:'중반',late:'후반',last_evidence:'마지막 근거'})) {
       const ref=data[key];if(ref) details.append(node('p',label+' · T'+ref.turn+' '+(ref.channel==='client'?'내담자':'상담사')+' — '+ref.quote,'reason'));
@@ -343,17 +354,20 @@ async function readDetail(r) {
       return;
     }
     let events=d.events;
+    if(target===original && state.meta.area==='6') events=events.filter(e=>e.kind===selection.metric);
     if (target===original && scope()) {
       const w=selection.window;
       events=events.filter(e=>e.kind===selection.kind && e.repeat===r.repeat && (w==='all'||e.origin===(w==='post_new'?'post':'common')));
     }
     el('evidence').replaceChildren(node('p',target===original && scope()?'선택한 유형·구간에 속한 장면':'이 대화에서 저장된 전체 평가 사건'),...events.map(eventCard));
     if (!events.length) el('evidence').append(node('p','해당하는 사건 기록이 없습니다.'));
-    el('turns').replaceChildren(...d.turns.map(t=>{
+    const turnNode=t=>{
       const box=node('div',undefined,'turn');box.append(node('strong','T'+t.turn));
       for (const [k,name] of [['counselor','상담사'],['client','내담자']]) if(t[k]) box.append(node('p',name+'　'+t[k]));
       return box;
-    }));
+    };
+    el('turns').replaceChildren(...(d.peer_turns?[node('h3','제공 대화')]:[]),...d.turns.map(turnNode));
+    if(d.peer_turns) el('turns').append(node('h3','미제공 대화'),...d.peer_turns.map(turnNode));
   } catch (e) {if(request===state.detail)el('evidence').textContent=e.message;}
 }
 const guidePreference='evalExplorer.showHypothesis';

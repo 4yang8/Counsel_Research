@@ -169,10 +169,10 @@ class RetryBatchTests(unittest.TestCase):
     def test_dual_candidate_error_is_returned_to_that_agent_only(self):
         import counselor.rs_variants.runtime as rs
         job=self.job(counselor='P3rs_dual',retries=1);original=rs.evidence_ok;calls=[0]
-        def reject(items,public):
+        def reject(items,public,*,allow_close_quote=False):
             calls[0]+=1
             if calls[0]==1:raise ValueError('관찰 근거의 턴 또는 인용이 공개 대화와 다릅니다.')
-            return original(items,public)
+            return original(items,public,allow_close_quote=allow_close_quote)
         with patch.object(rs,'evidence_ok',side_effect=reject):done=self.start_wait(job['id'])
         self.assertEqual(done['status'],'completed',done['rows'])
         hinted=[c['agent'] for d in self.docs(done) for a in d['model_attempts'] for c in a['model_calls'] if rf.HEADER in str(c['request'])]

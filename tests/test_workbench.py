@@ -110,6 +110,32 @@ class WorkbenchTests(unittest.TestCase):
         done=self.wait('/api/batch_matrix/job?id='+group['id'])
         self.assertEqual(done['status'],'completed',done)
 
+    def test_stop_all_includes_unselected_groups_and_standalone(self):
+        args = self.body(clients=['Q3cm'], counselors=['P3rs'], turns=3)
+        groups = [self.send('/api/batch_matrix/create', args)['id'] for _ in range(2)]
+        single = self.send('/api/profile_batch/create', dict(args, mode='compare', compare_version='Q3cm'))['id']
+        release = threading.Event()
+        advance = profile_batch.advance
+
+        def wait_before_advance(*a, **kw):
+            release.wait(15)
+            return advance(*a, **kw)
+
+        with patch.object(profile_batch, 'advance', wait_before_advance):
+            try:
+                for gid in groups:
+                    self.send('/api/batch_matrix/start', {'id':gid})
+                self.send('/api/profile_batch/start', {'id':single})
+                expected = {'groups':sorted(groups), 'standalone':[single]}
+                self.assertEqual(self.get('/api/batch_matrix/activity'), expected)
+                self.assertEqual(self.send('/api/batch_matrix/stop_all', {}), expected)
+            finally:
+                release.set()
+            for gid in groups:
+                self.assertEqual(self.wait('/api/batch_matrix/job?id='+gid)['status'], 'cancelled')
+            self.assertEqual(self.wait('/api/profile_batch/job?id='+single)['status'], 'cancelled')
+        self.assertEqual(self.get('/api/batch_matrix/activity'), {'groups':[], 'standalone':[]})
+
     def test_eval_prepare_real_cli_graphs_and_target_freezing(self):
         group=self.generate(clients=['Q3cm'],counselors=['P3rs'])
         self.assertEqual(group['status'],'completed')
@@ -204,6 +230,20 @@ class WorkbenchTests(unittest.TestCase):
         self.assertEqual(len(manifest['tasks']),2)
         self.assertTrue(all(t['kind']=='real' and 'depends_on' not in t for t in manifest['tasks']))
         self.assertEqual(set(manifest['prompts']),{'common','real'})
+
+    def test_new_whole_dialogue_areas_prepare_through_web(self):
+        group = self.generate(clients=['Q3cm'],counselors=['P3rs'])
+        for area,total in [('area5',14),('area6',12)]:
+            with self.subTest(area=area):
+                job = self.send('/api/evaluation/create',dict(selection='explicit',batches=group['batches'],
+                    evaluation_area=area,repeats=3,prepare_only=True))
+                done = self.wait('/api/evaluation/job?id='+job['id'],seconds=100)
+                self.assertEqual(done['status'],'completed',done.get('log'))
+                self.assertEqual(done['estimated_tasks'],total)
+                self.assertEqual(done['progress']['total'],total)
+                if area=='area6':
+                    files = {a['name'] for a in done['artifacts']}
+                    self.assertTrue({'summary.csv','pair_details.csv','report.md'} <= files)
 
     def test_latest_is_per_pair_and_explicit_rejects_incomplete(self):
         rows=[{'id':'new','eligible':True,'client':'Q3cm','counselor':'P3rs'},

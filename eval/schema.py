@@ -33,6 +33,10 @@ SCHEMAS['scope']=scope_analysis.SCHEMA
 SCHEMAS['scope_strict']=scope_analysis.STRICT_SCHEMA
 from real_schema import SCHEMAS as REAL_SCHEMAS
 SCHEMAS.update(REAL_SCHEMAS)
+from area5_schema import SCHEMAS as AREA5_SCHEMAS
+SCHEMAS.update(AREA5_SCHEMAS)
+from area6_schema import SCHEMAS as AREA6_SCHEMAS
+SCHEMAS.update(AREA6_SCHEMAS)
 from core_schema import SCHEMAS as CORE_SCHEMAS
 SCHEMAS.update(CORE_SCHEMAS)
 from area2_schema import SCHEMAS as AREA2_SCHEMAS
@@ -42,6 +46,15 @@ SCHEMAS.update(AREA3_SCHEMAS)
 
 
 def validate(result,packet,kind):
+    if kind in AREA6_SCHEMAS:
+        from area6_validation import review
+        clean,audit = review(result,packet,kind)
+        if audit['quality']=='unusable':
+            raise ValueError('유효한 페어 차원 없음')
+        return clean
+    if kind in AREA5_SCHEMAS:
+        from area5_validation import validate as validate_area5
+        return validate_area5(result,packet,kind)
     if kind in ('scope','scope_strict'):
         return scope_analysis.validate(result,packet,kind)
     if kind in ('real','real_strict'):
