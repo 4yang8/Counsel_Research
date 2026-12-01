@@ -20,7 +20,7 @@ def source(server, role, version, kind):
             return HERE / 'src/client' / version / 'system.md', None
         if kind == 'memory_selector' and version == 'Q3select':
             return HERE / 'src/client/memory_access/selector.md', None
-        if kind == 'memory_selector' and version not in ('Q4_neon','Q4_neon2','Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3',*NEON3_CLIENTS) and version in ('Q3inner_memory', *COMPARE_VERSIONS):
+        if kind == 'memory_selector' and version not in ('Q4_neon','Q4_neon2','Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', 'Q4_neon6_harness4', 'Q4_neon6_harness5',*NEON3_CLIENTS) and version in ('Q3inner_memory', *COMPARE_VERSIONS):
             return HERE / 'src/client/memory_access/inner_selector.md', None
         if kind == 'trait_router' and version in INNER_VERSIONS:
             return HERE / 'src/client/memory_access/inner_router.md', None

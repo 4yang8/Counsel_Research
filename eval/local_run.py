@@ -111,7 +111,7 @@ def stage_code(work, config):
     return local_eval
 
 
-def local_environment(base,work,need_codex):
+def local_environment(base,work,need_codex,agent='codex'):
     temp=private_dir(work/'tmp');cache=private_dir(work/'cache')
     env={**os.environ,'TMPDIR':str(temp),'TMP':str(temp),'TEMP':str(temp),
          'XDG_CACHE_HOME':str(cache),'MPLCONFIGDIR':str(private_dir(cache/'matplotlib')),
@@ -119,7 +119,12 @@ def local_environment(base,work,need_codex):
     # HOME remains the user's real home. Codex state is explicitly isolated.
     home=private_dir(base/'codex-home')
     env['CODEX_HOME']=str(home)
-    if need_codex:
+    if need_codex and agent=='claude':
+        # Claude Code keeps its OAuth refresh token in the user's own config dir; copying it could
+        # invalidate the shared login on rotation, so the normal config dir is used (sessions are
+        # not persisted). Only the executable is checked here.
+        if not shutil.which('claude'): raise ValueError('claude 실행파일이 PATH에 없습니다.')
+    elif need_codex:
         with lock(base/'.runtime.lock'):
             source=shutil.which('codex')
             if not source: raise ValueError('codex 실행파일이 PATH에 없습니다.')
@@ -205,7 +210,7 @@ def main(argv=None):
             prior=read(shared/'manifest.json');config=prior['config']
             for key in ('workers','retries','timeout_seconds'):
                 if getattr(args,key) is not None:config={**config,key:getattr(args,key)}
-            if any(getattr(args,k) is not None for k in ('model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root','evaluation_area')) or args.batch:
+            if any(getattr(args,k) is not None for k in ('agent','model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root','evaluation_area','final_mode')) or args.batch:
                 raise ValueError('재개는 고정 입력/모델/기준을 사용합니다. 변경 시 새 실행을 시작하세요.')
         local_eval=stage_code(work,config)
         local_run=local_eval/'results'/shared.name
@@ -240,7 +245,7 @@ def main(argv=None):
                 try:runner.prepare(config,args)
                 finally:runner.HERE,runner.ROOT=previous_here,previous_root
             need_codex=not (args.prepare_only or args.report_only)
-            env=local_environment(base,work,need_codex)
+            env=local_environment(base,work,need_codex,runner.agent_of(config))
             cmd=[sys.executable,str(local_eval/'run.py'),'--config',str(local_eval/'config.json')]
             if args.smoke_test:cmd+=['--smoke-test','--output-dir',str(local_run)]
             else:

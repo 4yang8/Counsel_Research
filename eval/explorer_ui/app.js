@@ -9,6 +9,7 @@ const filterValues = {};
 const checkedValues = {};
 const optionLabel = id => el(id).querySelector('input:checked')?.parentElement.textContent ?? '';
 const scope = () => ['scope','scope_strict'].includes(state.meta?.area);
+const pairwise = () => ['6','area_final_pairwise'].includes(state.meta?.area);
 const unit = () => scope() ? 'rate' : state.meta?.metrics[selection.metric]?.unit;
 function node(tag,text,cls) {
   const n = document.createElement(tag);
@@ -48,7 +49,7 @@ function renderFilters(rows,preserve) {
     checkedValues[key]=selected;
     const box=node('fieldset');
     box.id='filter-'+key;
-    box.append(node('legend',key==='branch' && state.meta?.area==='6'?'스왑 판정':label));
+    box.append(node('legend',key==='branch' && pairwise()?'스왑 판정':label));
     for (const value of values) box.append(checkbox(value,names[value]??value,selected.has(value),input=>{
       if (input.checked) selected.add(value); else selected.delete(value);
       state.selected=null; draw();
@@ -190,6 +191,8 @@ function renderCondition(branch, result, chart, max, denominator, averaging) {
 }
 // These expectations describe the research hypothesis; they never use observed results.
 const areaPurpose = {
+  area_final_single:'내담자(내면·공개)·상담사(HSS/TCCS)·대화상호작용(협의/3RS/EXP) 3대축을 넓은 1~5점 스펙트럼으로 통합 평가합니다.',
+  area_final_pairwise:'같은 프로필의 제공/미제공 대화를 3대축 9개 차원에서 AB/BA 양순서 블라인드 대칭 비교합니다.',
   '1':'내면과 발화가 어긋나는 상황이 생기고, 과거 경험이 후속 선택에 반영되는지 봅니다.',
   '2':'공통 구간에서 생긴 경험이 분기 뒤 유지·변화하면서 공개 선택에 이어지는지 봅니다.',
   '3':'시간이 지나면서 내담자가 선택을 재검토하고 상담사와 주고받는 반응이 어떻게 달라지는지 봅니다.',
@@ -235,7 +238,16 @@ function showExpectation() {
   const key=area==='3'?selection.metric.replace(/^(common|new)__/, ''):selection.metric;
   const metric=state.meta.metrics?.[selection.metric];
   let entry=expectations.get(key);
-  if (area==='6') entry={direction:'제공 일치 승 > 미제공 일치 승',extent:metric.axis,meaning:metric.guide[2]};
+  if (area==='6' || area==='area_final_pairwise') entry={direction:'제공 일치 승 > 미제공 일치 승',extent:metric.axis,meaning:metric.guide[2]};
+  if (area==='area_final_single') {
+    const observational=['cbs_accept_rate','cbs_partial_rate','cbs_resist_hold_rate','cbs_explore_rate','stance_shifts',
+      'hss_exploration_rate','hss_reflection_rate','hss_insight_rate','hss_action_rate','hss_boundary_wait_pivot_rate',
+      'scenes','issue_ambiguous','ruptures_count','rupture_withdrawal_rate','rupture_confrontation_rate','exp_early_level','negotiated','delayed'];
+    const negative=['reset','emergent_reset','abrupt','repeat_push','over_push_clear','under_engage_clear','shifted_scene','rupture_escalated_rate','exp_regressed'];
+    const direction=observational.includes(key)||/_level_3$/.test(key)?neutral:
+      negative.includes(key)||/_level_[12]$/.test(key)?lower:higher;
+    entry={direction,extent:metric?.axis,meaning:metric?.guide?.[2]};
+  }
   if (area==='5') {
     const contextual=['scenes','ambiguous','adjust','adjust_wait','confirmed','resolved','negotiated','delayed'];
     const negative=['reset','unexamined','abrupt','shifted','repeat_push','clear'];
@@ -274,7 +286,7 @@ function draw() {
     el('guide').textContent=selection.axis==='strict_late'?'기존 후반에 도달한 장면만 셉니다. 수용·보류·거절 모두 연결될 수 있습니다.':byReading?'':'선택한 유형의 장면마다 해당 범주를 판정합니다. 반복 평가는 개별 판독으로 셉니다. '+state.meta.windows[selection.window]+' 기준입니다.';
   } else {
     const m=state.meta.metrics[selection.metric];
-    el('guide').textContent=[...(m?.guide?.slice(0,2)??[]),state.meta.area==='6'?'동일 반복에서 두 순서 모두 유효한 경우만 집계합니다.':'각 조합에서 유효한 대화별 값의 단순 평균을 계산합니다.'].join(' ');
+    el('guide').textContent=[...(m?.guide?.slice(0,2)??[]),pairwise()?'동일 반복에서 두 순서 모두 유효한 경우만 집계합니다.':'각 조합에서 유효한 대화별 값의 단순 평균을 계산합니다.'].join(' ');
   }
   const denominator=scope()?(byReading?'해당 / 전체 판독':selection.axis==='strict_late'?'해당 / 후반 장면':'해당 / 전체 장면'):'유효 / 전체 대화';
   el('coverage').textContent='전체 프로필 집계 · 프로필 '+new Set(selected.map(r=>r.profile)).size+'개 · 대화 '+new Set(selected.map(r=>r.document)).size+'개';
@@ -354,7 +366,7 @@ async function readDetail(r) {
       return;
     }
     let events=d.events;
-    if(target===original && state.meta.area==='6') events=events.filter(e=>e.kind===selection.metric);
+    if(target===original && pairwise()) events=events.filter(e=>e.kind===selection.metric);
     if (target===original && scope()) {
       const w=selection.window;
       events=events.filter(e=>e.kind===selection.kind && e.repeat===r.repeat && (w==='all'||e.origin===(w==='post_new'?'post':'common')));

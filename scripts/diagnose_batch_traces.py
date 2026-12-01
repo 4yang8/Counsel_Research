@@ -27,6 +27,12 @@ PATTERNS = {
     'suggestion': r'해\s*보(?:면|는|세요|실)|해\s*볼(?:까|래)|해보시|어떨까요|권해|제안|해\s*보셔',
 }
 PATTERNS = {k:re.compile(v) for k,v in PATTERNS.items()}
+BARE_CLOSING_COUNSELORS = {'P4_edit7_harness4', 'P4_neon7_harness5'}
+NEW_HARNESSES = {'Q4_neon6_harness5', *BARE_CLOSING_COUNSELORS}
+
+
+def is_harness(version):
+    return version in NEW_HARNESSES or version.endswith(('_harness', '_harness2', '_harness3'))
 
 
 def read(path):
@@ -88,7 +94,9 @@ def observe(counts, reasons, moves, row, doc):
         counts['long'] += len(line) >= 300
         if actors[actor] < 25:
             try:
-                check_early_goodbye(line)
+                bare_closing = actor == 'counselor' and session.get('counselor_version') in BARE_CLOSING_COUNSELORS
+                sendoff = bare_closing or (actor == 'client' and session.get('client_version') == 'Q4_neon6_harness5')
+                check_early_goodbye(line, include_sendoff=sendoff, include_bare_closing=bare_closing)
             except ValueError:
                 counts['early_goodbye'] += 1
         if actor == 'counselor':
@@ -149,7 +157,7 @@ def observe(counts, reasons, moves, row, doc):
         counts['call_turns'] += turns
     for r in clients:
         p = r.get('pipeline', {})
-        is_common_read = (session.get('client_version', '').endswith(('_harness', '_harness2', '_harness3')) and branch == 'withheld'
+        is_common_read = (is_harness(session.get('client_version', '')) and branch == 'withheld'
                           and r.get('turn', fork) < fork)
         if isinstance(p.get('tool_calls'),list) and not is_common_read:
             counts['inspect_turns'] += 1
@@ -184,7 +192,7 @@ def summary(key, c, reasons, moves):
     client, counselor, branch = key
     n = c['fast'] + c['full']
     utterances = c['client'] + c['counselor']
-    audit_turns = c['expected_withheld_turns'] if client.endswith(('_harness', '_harness2', '_harness3')) else c['client']
+    audit_turns = c['expected_withheld_turns'] if is_harness(client) else c['client']
     if branch == 'withheld':
         check = ('violation' if c['private_reads'] else
                  'verified_zero' if c['inspect_turns'] and c['inspect_turns']==audit_turns else 'incomplete_trace')
@@ -202,7 +210,7 @@ def summary(key, c, reasons, moves):
         sources = {key:c['source/' + key] for key in ('model_tool', 'auto_hybrid')}
         extra['skill_source_counts'] = sources
         extra['skill_source_pct'] = {key:pct(n, sum(sources.values())) for key,n in sources.items()}
-    if client.endswith(('_harness', '_harness2', '_harness3')) or counselor.endswith(('_harness', '_harness2', '_harness3')):
+    if is_harness(client) or is_harness(counselor):
         for actor in ('client', 'counselor'):
             if c[actor + '_harness_turns']:
                 extra[actor + '_compactions'] = c[actor + '_compactions']

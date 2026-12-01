@@ -15,6 +15,15 @@
 
 `bash eval/run.sh`는 할당 노드에서 평가 입력을 노드 로컬에 고정하고, 로컬에서 `codex exec` 평가·집계를 수행한 뒤 결과를 프로젝트의 `eval/results/`로 회수한다. 원본 대화/프롬프트/기록은 변경하지 않는다.
 
+## 평가자 CLI 선택 (`agent`)
+
+`config.json`의 `"agent"`로 평가자를 고른다. `"codex"`(기본, 키가 없으면 codex) 또는 `"claude"`. 실행 때는 `--agent claude`로 덮어쓸 수 있다. 재개(`--resume`)는 manifest에 고정된 agent를 사용하며 변경할 수 없다.
+
+- `model`·`effort`는 선택한 CLI 기준이다. claude는 `claude-opus-5-5` 같은 모델명과 effort `low/medium/high/xhigh/max`, codex는 기존 값(`gpt-6-luna`, high)을 쓴다. 한쪽 값을 그대로 다른 CLI에 넘기지 않는다.
+- claude 호출: `claude -p --tools "" --strict-mcp-config --disable-slash-commands --setting-sources "" --no-session-persistence --output-format stream-json --verbose --json-schema <스키마>`. 내장 도구·MCP·스킬·설정/CLAUDE.md를 쓰지 않으며, 응답은 마지막 result 이벤트의 `structured_output`에서 읽는다. 내부 `StructuredOutput` 외 도구 호출이 보이면 codex와 같이 평가를 거부한다.
+- claude는 사용자의 `~/.claude` 로그인(또는 `ANTHROPIC_API_KEY`)을 그대로 쓴다. OAuth 갱신 토큰이 회전될 수 있어 codex처럼 인증 파일을 노드 로컬로 복사하지 않는다. 실행파일은 복사하지 않고 PATH의 `claude`를 쓴다.
+- 평가자가 다르면 같은 대화·프롬프트라도 결과 캐시를 재사용하지 않는다. 다른 agent/model의 점수는 직접 비교하지 않고 평가자 변경으로 기록한다. 결과의 `평가대상.md`, `report.md`, 대화 JSON에 agent가 표시되고, 사용량에는 `total_cost_usd`가 포함된다.
+
 ## 핵심평가영역 (2026-11-15)
 
 영역1·2·3에서 가설 관련 차이를 관찰한 축과 공개 행동·부작용 확인 축을 묶은 **별도 루브릭 `core_covert_continuity_v1`**이다. 관찰하기 유리한 결과만 남기는 종합점수나 순위를 만들지 않는다.

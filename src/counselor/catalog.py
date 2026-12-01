@@ -8,8 +8,8 @@ PRACTICE_VERSIONS = {'P1': P1, 'P2': P2, 'P3': P3, 'P3a': P3a, 'P3a_s1': P3a_s1,
 from .rs_variants.runtime import RUNTIMES as RS_RUNTIMES
 PRACTICE_VERSIONS.update(RS_RUNTIMES)
 from . import P4_neon, P4_neon2
-from . import P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3
-for module in (P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3):
+from . import P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3, P4_neon7_harness4, P4_neon7_harness5
+for module in (P4_neon3_base, P4_neon3_pace, P4_neon3_arc, P4_neon4, P4_neon5, P4_neon6, P4_neon7, P4_neon7_harness, P4_neon8, P4_neon7_harness2, P4_neon7_harness3, P4_neon7_harness4, P4_neon7_harness5):
     PRACTICE_VERSIONS[module.runtime.version] = module
 PRACTICE_VERSIONS['P4_neon2'] = P4_neon2
 PRACTICE_VERSIONS['P4_neon'] = P4_neon

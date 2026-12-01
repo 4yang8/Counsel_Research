@@ -88,3 +88,5 @@ from real_metrics import GUIDES as REAL_GUIDES
 GUIDES['real'] = REAL_GUIDES
 from real_strict_metrics import GUIDES as REAL_STRICT_GUIDES
 GUIDES['real_strict'] = REAL_STRICT_GUIDES
+from area_final_metrics import GUIDES as AREA_FINAL_GUIDES
+GUIDES['area_final'] = AREA_FINAL_GUIDES

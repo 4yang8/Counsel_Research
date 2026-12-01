@@ -9,6 +9,7 @@ KST = timezone(timedelta(hours=9))
 
 
 def area_label(area):
+    if area == 'area_final': return 'area_final'
     if area == 'area6': return '평가영역6'
     if area == 'area5': return '평가영역5'
     if area in ('real_strict','scope_strict'): return area_label(area.removesuffix('_strict'))+'_strict'
@@ -18,8 +19,8 @@ def area_label(area):
 
 
 def reserve_run(parent, area, now=None):
-    if area not in (1, 2, 3, 4, 5, 6, 'area6', 'area5', 'core', 'real', 'scope', 'real_strict', 'scope_strict'):
-        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core), 5/area5, 6/area6, real, scope, real_strict, scope_strict 중 하나여야 합니다.')
+    if area not in (1, 2, 3, 4, 5, 6, 'area6', 'area5', 'area_final', 'core', 'real', 'scope', 'real_strict', 'scope_strict'):
+        raise ValueError('평가영역은 1, 2, 3, 핵심(4/core), 5/area5, 6/area6, area_final, real, scope, real_strict, scope_strict 중 하나여야 합니다.')
     stamp = (now or datetime.now(KST)).astimezone(KST).strftime('%Y%m%d_%H%M%S')
     base = f'{stamp}_{area_label(area)}'
     parent = Path(parent)
@@ -61,7 +62,7 @@ def write_targets(run, manifest, docs, task_rows=None):
              f'- 입력 고정 시각: {when}',
              f'- 평가영역: {area_label(area)}',
              f'- 평가 기준: `{manifest.get("rubric_version", "미기록")}`',
-             f'- 모델: `{config.get("model", "미기록")}` / effort: `{config.get("effort", "미기록")}` / 반복: {config.get("repeats", 1)}',
+             f'- 평가자: `{config.get("agent", "codex")}` / 모델: `{config.get("model", "미기록")}` / effort: `{config.get("effort", "미기록")}` / 반복: {config.get("repeats", 1)}',
              f'- 대상: {len(manifest["batches"])}개 배치·조합 행, {len(docs)}개 분기 대화, {len(manifest["tasks"])}개 평가 작업',
              '- 공통 구간은 분기 대화 수에 중복 추가하지 않습니다. 평가영역2·3·핵심의 공통 경험 선정 작업은 한 번만 셉니다.',
              '- 아래 작업 상태는 입력 준비 또는 마지막 보고서 생성 시점의 상태입니다. 실시간 진행은 progress.json을 참조하세요.',
@@ -71,6 +72,12 @@ def write_targets(run, manifest, docs, task_rows=None):
     if area == 5:
         lines = [line.replace('분기 대화','대화') if not line.startswith('- 공통 구간은') else
                  '- 각 대화 전체를 독립적으로 읽습니다. 공개 앵커는 한 번 고정하고 매 반복에서 내면과 공개를 각각 채점합니다.' for line in lines]
+    if area == 'area_final':
+        final_mode = config.get('final_mode', 'single')
+        note = ('- [single 모드] 각 대화 전체를 독립적으로 읽습니다. Phase 0에서 내면·내담자 공개 평가와 공개 앵커를 고정하고, Phase 1에서 상담사·대화 상호작용을 각 축 전용 기준표로 독립 채점합니다.'
+                if final_mode == 'single' else
+                '- [pairwise 모드] 같은 프로필의 제공/미제공 대화를 AB/BA 양순서 블라인드로 대칭 비교합니다.')
+        lines = [line.replace('분기 대화', '대화') if not line.startswith('- 공통 구간은') else note for line in lines]
     for b in manifest['batches']:
         ds = [d for d in docs if d['batch'] == b['id']]
         values = [b['id'], b['client'], b['counselor'],
@@ -93,7 +100,7 @@ def write_targets(run, manifest, docs, task_rows=None):
               '- 두 그래프는 동일 집계값을 사용합니다. 평가 불가(N/A)는 0점이 아닙니다.',
               '- 측정 목적·척도·가설 지지 방향과 한계는 평가해석안내.md를 참조하세요.',
               '- 세부 입력·프로필·원본 경로와 설정은 manifest.json, 평가 결과는 report.md와 대화별 JSON에 보존됩니다.']
-    if area == 6:
+    if area == 6 or (area == 'area_final' and config.get('final_mode') == 'pairwise'):
         lines = [line for line in lines if not line.startswith('- 공통 구간은')]
         lines[lines.index('## 그래프'):] = ['## 페어 비교 결과','',
             'report.md와 summary.csv에서 전체·조합별 차원을 비교합니다. pair_details.csv에는 순서별 원 판정과 근거가 있습니다.',

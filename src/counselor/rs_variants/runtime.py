@@ -58,6 +58,8 @@ LABELS['P4_edit2'] = '회기 작업 메모 · 조율과 진전 병렬 후보 · 
 LABELS['P4_edit3'] = '공개 작업 메모 · 행동 대상 정규화 · 단계별 재시도'
 LABELS['P4_edit4'] = '공개 정체 신호 · 범위 재협의 · 국소 발화 검증'
 LABELS['P4_edit8'] = '생활·관계 장면 분류와 후반 탐색'
+LABELS['P4_edit7_harness4'] = '회기 지속 · 경계 존중과 자연스러운 구어체'
+LABELS['P4_edit7_harness3'] = '회기 지속 · 공개 노트와 생활 장면 재연결'
 LABELS['P4_edit7_harness2'] = '공개 장면 분류 · 임상 노트 재사용'
 LABELS['P4_edit7_harness'] = '공개 요약 · 임상 노트 · 단계별 스킬'
 LABELS['P4_edit7'] = '공개 보드에 따른 경량 탐색·작업 설계'
@@ -67,7 +69,7 @@ STAGES['P4_edit7'] = STAGES['P4_edit6'] = STAGES['P4_edit5'] = ('working_board',
 STAGES['P4_edit4'] = STAGES['P4_edit3'] = STAGES['P4_edit2'] = ('working_board', 'attunement', 'progress', 'plan', 'review')
 
 STAGES['P4_edit8'] = STAGES['P4_edit7']
-STAGES['P4_edit7_harness2'] = STAGES['P4_edit7_harness'] = (*STAGES['P4_edit7'], 'compaction')
+STAGES['P4_edit7_harness4'] = STAGES['P4_edit7_harness3'] = STAGES['P4_edit7_harness2'] = STAGES['P4_edit7_harness'] = (*STAGES['P4_edit7'], 'compaction')
 
 EVIDENCE = obj(turn=TURN, role=enum('counselor', 'client'), quote=TEXT)
 OBSERVE = obj(observations=array(obj(description=TEXT, evidence=array(EVIDENCE, 8)), 8), uncertainty=TEXT)
@@ -89,7 +91,7 @@ def bundle(version):
 def freeze(request):
     version = request.get('counselor_version')
     from runtime.neon3 import COUNSELORS as neon3_versions
-    if version in (*neon3_versions, 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3'):
+    if version in (*neon3_versions, 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', 'P4_neon7_harness4', 'P4_neon7_harness5'):
         from counselor.catalog import PRACTICE_VERSIONS
         PRACTICE_VERSIONS[version].runtime.freeze(request)
     elif version == 'P4_neon':
@@ -210,7 +212,11 @@ class Variant:
     def run(self, config, session, backend, base_build, emit, cancelled, directory):
         version=self.version
         # These prompt variants share their parent's routing and validation contract.
-        board_policy = {'P4_edit8': 'P4_edit7', 'P4_edit7_harness2': 'P4_edit7_harness'}.get(version, version)
+        include_bare_closing = version == 'P4_edit7_harness4'
+        ongoing = version == 'P4_edit7_harness3' or include_bare_closing
+        board_policy = {'P4_edit8': 'P4_edit7', 'P4_edit7_harness2': 'P4_edit7_harness',
+                        'P4_edit7_harness3': 'P4_edit7_harness',
+                        'P4_edit7_harness4': 'P4_edit7_harness'}.get(version, version)
         board_version = board_policy in ('P4_edit2', 'P4_edit3', 'P4_edit4', 'P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness')
         family, layer = SCENE_VARIANTS.get(version, (version, None))
         use_scene = layer in ('scene', 'plan')
@@ -316,12 +322,16 @@ class Variant:
                 turn_context['planned_turns'] = session['planned_turns']
             board_ask = ask
             if board_policy == 'P4_edit7_harness':
-                from counselor.P4_edit7_harness.adapter import prepare
+                if ongoing:
+                    from counselor.P4_edit7_harness3.adapter import prepare
+                else:
+                    from counselor.P4_edit7_harness.adapter import prepare
                 board_ask, extra_state = prepare(ask, turn_context, previous, routing_trace)
             parsed, ledger, board = working_board.generate(
                 board_ask, turn_context, previous, ledger, process_ids.speech_schema(SCHEMA, True),
                 REVIEW, validate_speech, board_only=board_policy in ('P4_edit3','P4_edit4','P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness'), stabilized=board_policy in ('P4_edit4','P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness'), decision_points=board_policy in ('P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness'),
-                everyday_language=board_policy in ('P4_edit6', 'P4_edit7', 'P4_edit7_harness'), routing_trace=routing_trace)
+                everyday_language=board_policy in ('P4_edit6', 'P4_edit7', 'P4_edit7_harness'), routing_trace=routing_trace, ongoing=ongoing,
+                include_bare_closing=include_bare_closing)
         elif version=='P3rs_sub_gate':
             observed=ask('observer',{**base,**memo,'guide':prompts['guide']},OBSERVER_SCHEMA)
             if observed['marker']['found']:

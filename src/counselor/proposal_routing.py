@@ -40,7 +40,7 @@ def saturation(board, earlier):
             if s['turns'] >= (2 if s['status']=='accepted' else 3)]
 
 
-def route(public, prior, signals, turn, planned):
+def route(public, prior, signals, turn, planned, *, allow_closing=None):
     reasons = [s['kind'] for s in signals if s['kind'] in FULL_SIGNALS]
     mark = prior.get('stall_signal')
     if isinstance(mark, dict) and mark.get('present'):
@@ -54,7 +54,7 @@ def route(public, prior, signals, turn, planned):
         reasons.append('opening_transition')
     if turn >= 5 and not props:
         reasons.append('no_proposal_yet')
-    if turn >= planned - 3:
+    if allow_closing is not False and turn >= planned - 3:
         reasons.append('closing_window')
     return dict(route='full' if reasons else 'fast', route_reasons=list(dict.fromkeys(reasons)) or ['ordinary_flow'])
 

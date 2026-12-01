@@ -15,7 +15,7 @@ ITEMS_CHOICE = 'Q3cm_strict_items_choice'
 RELATIONAL_VERSIONS = ('Q4', 'Q4_edit1', 'Q4_edit2', 'Q4_edit3_pace')
 CM_VERSIONS = (*('Q3'+v for v in LEGACY_CM_VERSIONS), 'Q3cm_strict', 'Q3cm_strict_compact',
                'Q3cm_strict_items', 'Q3cm_strict_compact_items', STRICT_POSITION, ITEMS_CHOICE, *RELATIONAL_VERSIONS)
-ALL_CM_VERSIONS = (*CM_VERSIONS, *LEGACY_CM_VERSIONS, 'Q4_neon', 'Q4_neon2', 'Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', *NEON3_CLIENTS)
+ALL_CM_VERSIONS = (*CM_VERSIONS, *LEGACY_CM_VERSIONS, 'Q4_neon', 'Q4_neon2', 'Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', 'Q4_neon6_harness4', 'Q4_neon6_harness5', *NEON3_CLIENTS)
 COMPARE_VERSIONS = (COMPARE_VERSION, COMPARE_STANCE_VERSION, *ALL_CM_VERSIONS)
 INNER_VERSIONS = (*PAIR_VERSIONS, *COMPARE_VERSIONS)
 VERSIONS = ('Q3public', 'Q3oracle', 'Q3full', 'Q3select', 'Q3ragtool', *INNER_VERSIONS)

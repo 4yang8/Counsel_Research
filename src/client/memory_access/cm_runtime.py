@@ -38,7 +38,7 @@ for version in RELATIONAL_VERSIONS:
     STAGES[version]=('refresh','reaction','expression','review','state')
 STAGES[STRICT_POSITION]=STAGES['Q3cm_strict']
 STAGES.update(dict.fromkeys(NEON3_CLIENTS, ('review',)))
-STAGES['Q4_neon7'] = STAGES['Q4_neon6_harness3'] = STAGES['Q4_neon6_harness2'] = STAGES['Q4_neon6_harness'] = STAGES['Q4_neon6'] = STAGES['Q4_neon5'] = STAGES['Q4_neon4'] = ('speech', 'review', 'state')
+STAGES['Q4_neon7'] = STAGES['Q4_neon6_harness5'] = STAGES['Q4_neon6_harness4'] = STAGES['Q4_neon6_harness3'] = STAGES['Q4_neon6_harness2'] = STAGES['Q4_neon6_harness'] = STAGES['Q4_neon6'] = STAGES['Q4_neon5'] = STAGES['Q4_neon4'] = ('speech', 'review', 'state')
 STAGES['Q4_neon2'] = STAGES['Q4_neon'] = ('review',)
 for _version in cm_items.VERSIONS:
     STAGES[_version]=('refresh','item_route','reaction','expression','state','item_update')

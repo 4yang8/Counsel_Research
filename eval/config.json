@@ -1,28 +1,25 @@
 {
-  "evaluation_area": 3,
+  "evaluation_area": "area_final",
+  "final_mode": "single",
+  "agent": "codex",
   "model": "gpt-6-luna",
-  "effort": "xhigh",
+  "effort": "high",
   "workers": 200,
   "repeats": 1,
   "retries": 3,
   "timeout_seconds": 1800,
   "max_input_chars": 180000,
   "counselors": [
-    "P4_edit8",
-    "P4_neon8",
-    "P4_edit7_harness",
-    "P4_neon7_harness3"
+    "P4_edit7_harness4",
+    "P4_neon7_harness5"
   ],
   "clients": [
-    "Q4_neon7",
-    "Q4_neon6_harness3"
+    "Q4_neon6_harness5"
   ],
   "seed": 20261112,
   "batches": [
-    "1130_044321__01",
-    "1130_044321__02",
-    "1130_044420__01",
-    "1130_044420__02"
+    "1201_192825__01",
+    "1201_192825__02"
   ],
   "allow_partial": true
 }

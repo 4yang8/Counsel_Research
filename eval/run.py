@@ -28,12 +28,31 @@ ROOT = HERE.parent
 
 def implementation():
     files = [HERE/n for n in ('run.py','data.py','schema.py','report.py','result_store.py','progress.py','area2.py','area2_schema.py','area2_report.py','area2_validation.py','output_layout.py','combo_figures.py','area3.py','area3_schema.py','area3_validation.py','area3_metrics.py','area3_report.py','graph_guides.py','core.py','core_schema.py','core_validation.py','core_metrics.py','core_report.py','real.py','real_schema.py','real_metrics.py','real_strict_metrics.py','real_report.py','scope_analysis.py','scope_report.py','scope_figures.py')]
-    files += sorted(HERE.glob('area5*.py')) + sorted(HERE.glob('area6*.py'))
+    files += sorted(HERE.glob('area5*.py')) + sorted(HERE.glob('area6*.py')) + sorted(HERE.glob('area_final*.py'))
     files += sorted((HERE/'prompts').rglob('*.md'))
     return {str(p.relative_to(HERE)):file_hash(p) for p in files}
 
 
+AGENTS=('codex','claude')
+CLAUDE_EFFORTS=('low','medium','high','xhigh','max')
+
+
+def agent_of(config):
+    """Evaluator CLI. Missing key means codex so frozen older manifests keep their meaning."""
+    agent=config.get('agent','codex')
+    if agent not in AGENTS:
+        raise ValueError(f'agent must be one of {AGENTS}, got {agent!r}')
+    return agent
+
+
 def cli_command(config, sandbox, schema_file, output):
+    if agent_of(config)=='claude':
+        # No built-in tools, MCP, skills or settings/CLAUDE.md; the structured answer arrives
+        # in the final stream-json result event and is written to `output` by finish_agent().
+        return ['claude','-p','--model',config['model'],'--effort',config['effort'],
+                '--tools','','--strict-mcp-config','--disable-slash-commands','--setting-sources','',
+                '--no-session-persistence','--output-format','stream-json','--verbose',
+                '--json-schema',json.dumps(read(schema_file),ensure_ascii=False)]
     local_flags=[]
     if os.environ.get('COUNSEL_EVAL_LOCAL')=='1':
         local_flags=['-c','sqlite_home='+json.dumps(os.environ['CODEX_HOME'])]
@@ -49,6 +68,18 @@ def cli_command(config, sandbox, schema_file, output):
 
 
 def preflight(config):
+    if agent_of(config)=='claude':
+        if not shutil.which('claude'):
+            raise RuntimeError('claude CLI not found in PATH. Install/login before evaluation.')
+        version=subprocess.run(['claude','--version'],capture_output=True,text=True,check=True).stdout.strip()
+        help_text=subprocess.run(['claude','--help'],capture_output=True,text=True,check=True).stdout
+        for flag in ('--json-schema','--no-session-persistence','--tools','--setting-sources','--effort'):
+            if flag not in help_text:
+                raise RuntimeError(f'Installed claude CLI lacks required {flag}; update CLI (no fallback used).')
+        if config['effort'] not in CLAUDE_EFFORTS:
+            raise RuntimeError(f'claude effort must be one of {CLAUDE_EFFORTS}: {config["effort"]}')
+        return {'agent':'claude','cli':version,'model':config['model'],'effort':config['effort'],
+                'model_in_local_catalog':None,'supported_efforts':list(CLAUDE_EFFORTS)}
     if not shutil.which('codex'):
         raise RuntimeError('codex CLI not found in PATH. Install/login before evaluation.')
     version=subprocess.run(['codex','--version'],capture_output=True,text=True,check=True).stdout.strip()
@@ -64,7 +95,7 @@ def preflight(config):
             supported=[x['effort'] for x in matched.get('supported_reasoning_levels',[])]
             if supported and config['effort'] not in supported:
                 raise RuntimeError(f'{config["model"]} does not list effort {config["effort"]}: {supported}')
-    return {'cli':version,'model':config['model'],'effort':config['effort'],
+    return {'agent':'codex','cli':version,'model':config['model'],'effort':config['effort'],
             'model_in_local_catalog':matched is not None,
             'supported_efforts':None if matched is None else [x['effort'] for x in matched.get('supported_reasoning_levels',[])]}
 
@@ -88,6 +119,36 @@ def read_events(path, errors=None):
             tools.append(it)
     if tools:
         raise ValueError('Judge used tools; blinded evaluation rejected: '+str(tools))
+    return usage
+
+
+def read_claude_events(path, answer_file, errors=None):
+    """Parse claude stream-json: reject real tool use, collect usage, write the structured answer."""
+    usage={};final=None;tools=[]
+    for line in path.read_text(encoding='utf-8',errors='replace').splitlines():
+        try:e=json.loads(line)
+        except ValueError:continue
+        if e.get('type')=='assistant':
+            for block in (e.get('message') or {}).get('content') or []:
+                # StructuredOutput is the CLI's internal JSON-schema return channel, not an external tool.
+                if isinstance(block,dict) and block.get('type') in ('tool_use','server_tool_use') and block.get('name')!='StructuredOutput':
+                    tools.append(block.get('name') or block['type'])
+        elif e.get('type')=='result':
+            final=e
+    if tools:
+        raise ValueError('Judge used tools; blinded evaluation rejected: '+str(tools))
+    if final is None:
+        raise RuntimeError('claude produced no result event')
+    for k,v in (final.get('usage') or {}).items():
+        if isinstance(v,(int,float)) and not isinstance(v,bool):usage[k]=v
+    if final.get('total_cost_usd') is not None:usage['total_cost_usd']=final['total_cost_usd']
+    if final.get('is_error') or final.get('subtype')!='success':
+        detail=str(final.get('result') or final.get('subtype') or final.get('api_error_status') or 'error')
+        if errors is not None:errors.append(detail)
+        raise RuntimeError('claude error: '+detail[:4000])
+    if not isinstance(final.get('structured_output'),dict):
+        raise ValueError('claude returned no structured_output: '+str(final.get('result'))[:500])
+    write(answer_file,final['structured_output'])
     return usage
 
 
@@ -115,7 +176,7 @@ def judge(run,task,config):
                                **({'fixed_seeds':p['seeds'],'seed_selection_task':task['depends_on']} if task['kind']=='a3_process' else {})})
             return 'completed'
     prompt=manifest['prompts'][task['kind']]
-    if task['kind'] != 'area5_public_anchors':
+    if task['kind'] not in ('area5_public_anchors', 'area_final_public_anchors'):
         prompt=manifest['prompts']['common']+'\n\n'+prompt
     prompt+='\n\n평가 입력 JSON:\n'+json.dumps(p,ensure_ascii=False)
     if task['kind'] in ('public','private'):
@@ -126,15 +187,19 @@ def judge(run,task,config):
         prompt+='\n\n고정 추적 ID: '+json.dumps([s['id'] for s in p['seeds']])+'. traces에 모든 ID를 한 번씩 포함하라.'
     elif task['kind'] in ('trajectory','core_trajectory'):
         prompt+='\n\n고정 추적 ID: '+json.dumps([a['id'] for a in p['anchors']])+'. 모든 ID에 정확히 하나의 traces 항목을 출력하라.'
+    agent=agent_of(config)
     fingerprint=digest({'prompt':prompt,'model':config['model'],'effort':config['effort'],
-                        'schema':SCHEMAS[task['kind']],'implementation':manifest['implementation']})
+                        'schema':SCHEMAS[task['kind']],'implementation':manifest['implementation'],
+                        **({'agent':agent} if agent!='codex' else {})})
     item_review = None
     if task['kind'].startswith('area5_'):
         from area5_validation import review as item_review
     if task['kind'].startswith('area6_'):
         from area6_validation import review as item_review
+    if task['kind'].startswith('area_final_'):
+        from area_final_validation import review as item_review
     # Preserve raw ratings and a join-ready, validated projection for consumers.
-    project = bool(item_review and task['kind'] != 'area5_private')
+    project = bool(item_review and task['kind'] not in ('area5_private', 'area_final_private'))
     prior=task_state(run,task)
     if prior.get('status')=='completed' and prior.get('fingerprint')==fingerprint:
         try:
@@ -171,12 +236,20 @@ def judge(run,task,config):
                     proc=subprocess.run(command,input=full_prompt,text=True,stdout=out,stderr=err,cwd=td,
                                         timeout=config['timeout_seconds'])
                 api_errors=[]
-                usage=read_events(td/'events.jsonl',api_errors)
+                if agent=='claude':
+                    try:usage=read_claude_events(td/'events.jsonl',answer_file,api_errors)
+                    except RuntimeError:
+                        if proc.returncode:
+                            tail=(td/'stderr.txt').read_text(encoding='utf-8',errors='replace')[-1600:]
+                            raise RuntimeError(f'claude exit {proc.returncode}: '+(api_errors[-1][:4000]+'\n' if api_errors else '')+tail)
+                        raise
+                else:
+                    usage=read_events(td/'events.jsonl',api_errors)
                 for k,v in usage.items():total_usage[k]=total_usage.get(k,0)+v
                 if proc.returncode:
                     tail=(td/'stderr.txt').read_text(encoding='utf-8',errors='replace')[-1600:]
                     detail='\n'.join(message[:4000] for message in api_errors[-3:])
-                    raise RuntimeError(f'codex exit {proc.returncode}: '+(detail+'\n'+tail if detail else tail))
+                    raise RuntimeError(f'{agent} exit {proc.returncode}: '+(detail+'\n'+tail if detail else tail))
                 result=read(answer_file)
                 if item_review:
                     clean, validation = item_review(result, p, task['kind'])
@@ -213,7 +286,7 @@ def judge(run,task,config):
         except Exception as exc:
             error=str(exc)
             history.append({'attempt':attempt,'error':error})
-            fatal_runtime=isinstance(exc,RuntimeError) and any(x in error.lower() for x in ('unsupported','not supported','unauthorized','model not found','authentication','invalid_json_schema','invalid schema for response_format'))
+            fatal_runtime=isinstance(exc,RuntimeError) and any(x in error.lower() for x in ('unsupported','not supported','unauthorized','model not found','authentication','invalid_json_schema','invalid schema for response_format','not_found_error','invalid x-api-key','not logged in','invalid api key','credit balance'))
             if fatal_runtime or error.startswith(('Input too large','Judge used tools')):
                 break
     if partial_response is not None:
@@ -240,6 +313,9 @@ def stage_progress(label):
 
 
 def rubric_version(config):
+    if config.get('evaluation_area') == 'area_final':
+        from area_final_schema import rubric_version_for
+        return rubric_version_for(config)
     if config.get('evaluation_area') == 6:
         from area6_schema import RUBRIC_VERSION as version
         return version
@@ -279,6 +355,15 @@ def rubric_prompts(config):
         return {'common':prompts['common'], area:prompts[base]+'\n\n'+supplement}
     if area in ('real','scope'):
         return {key:(HERE/f'prompts/{area}/{name}.md').read_text(encoding='utf-8') for key,name in [('common','common'),(area,'dialogue')]}
+    if area=='area_final':
+        from area_final_schema import normalize_mode
+        if normalize_mode(config)=='pairwise':
+            return {key:(HERE/'prompts/area_final'/f'{name}.md').read_text(encoding='utf-8')
+                    for key,name in [('common','common_pair'),('area_final_public_pair','public_pair'),('area_final_private_pair','private_pair')]}
+        return {key:(HERE/'prompts/area_final'/f'{name}.md').read_text(encoding='utf-8')
+                for key,name in [('common','common_single'),('area_final_private','private'),('area_final_public_anchors','anchors'),
+                                 ('area_final_public_client','public_client'),('area_final_public_counselor','public_counselor'),
+                                 ('area_final_public_dialogue','public_dialogue')]}
     if area==6:
         return {key:(HERE/'prompts/area6'/f'{name}.md').read_text(encoding='utf-8')
                 for key,name in [('common','common'),('area6_public_pair','public'),('area6_private_pair','private')]}
@@ -297,7 +382,9 @@ def prepare(config,args):
         raise ValueError('batches must be a list of nonempty batch IDs')
     partial=config.get('allow_partial',False)
     selected,excluded=discover(ROOT,config['counselors'],config['clients'],batch_ids,getattr(args,'storage_root',None),allow_partial=partial,progress=stage_progress('평가 대상 배치 조회'))
-    docs,batches=extract(ROOT,selected,args.max_profiles,allow_partial=partial,progress=stage_progress('원본 대화·내면 읽기'), whole_dialogue=config.get('evaluation_area') in (5,6), skip_unpaired=config.get('evaluation_area') == 6)
+    area = config.get('evaluation_area')
+    is_final_pair = area == 'area_final' and config.get('final_mode', 'single') == 'pairwise'
+    docs,batches=extract(ROOT,selected,args.max_profiles,allow_partial=partial,progress=stage_progress('원본 대화·내면 읽기'), whole_dialogue=area in (5,6,'area_final'), skip_unpaired=(area == 6 or is_final_pair))
     if not docs:
         raise ValueError('No evaluable post-fork dialogue snapshots: '+str([b['skipped_dialogues'] for b in batches]))
     explicit=getattr(args,'output_dir',None)
@@ -318,6 +405,10 @@ def prepare(config,args):
     if config.get('evaluation_area') in ('scope','scope_strict'):
         from scope_analysis import make_tasks
         tasks=make_tasks(docs,config['repeats'],config['evaluation_area'])
+    elif config.get('evaluation_area') == 'area_final':
+        from area_final import make_tasks
+        from area_final_schema import normalize_mode
+        tasks,skipped_pairs = make_tasks(docs,config['repeats'],normalize_mode(config))
     elif config.get('evaluation_area') == 6:
         from area6 import make_tasks
         tasks,skipped_pairs = make_tasks(docs,config['repeats'])
@@ -343,15 +434,15 @@ def prepare(config,args):
               'batches':batches,'excluded':excluded,'tasks':tasks,'implementation':implementation(),
               'prompts':rubric_prompts(config),
               'sample_limit':args.max_profiles,'complete_at_preparation':all(d['generation_complete'] for d in docs)}
-    if config.get('evaluation_area') == 6:
+    if config.get('evaluation_area') == 6 or is_final_pair:
         manifest['skipped_pairs'] = skipped_pairs
     initialize(run,manifest,docs,progress=stage_progress('평가 입력 스냅샷 저장'))
-    if config.get('evaluation_area') in (5,6):
+    if config.get('evaluation_area') in (5,6,'area_final'):
         write(run/'progress.json', dict(total=len(tasks),completed=0,failed=0,blocked=0,partial=0,finished=0))
     print(f'결과 폴더: {run}',flush=True)
     for b in batches:
         print(f'  {b["counselor"]} × {b["client"]}: {b["id"]}, {b["n_dialogues"]} dialogues ({b["n_partial_dialogues"]} partial, {len(b["skipped_dialogues"])} skipped), planned {b["turns"]} turns / fork {b["fork_turn"]}',flush=True)
-    print(f'{area_label(config.get("evaluation_area",1))} · 대화 {len(docs)}개, 평가 {len(tasks)}회 (+실패 시 재시도), model={config["model"]}, effort={config["effort"]}',flush=True)
+    print(f'{area_label(config.get("evaluation_area",1))} · 대화 {len(docs)}개, 평가 {len(tasks)}회 (+실패 시 재시도), agent={agent_of(config)}, model={config["model"]}, effort={config["effort"]}',flush=True)
     return run,manifest
 
 
@@ -396,6 +487,17 @@ def smoke(config, output_dir=None):
         docs = [dict(doc,id=uuid.uuid4().hex,branch=b) for b in ('provided','withheld')]
         tasks,manifest['skipped_pairs'] = make_tasks(docs,1)
         manifest['tasks'] = tasks
+    if config.get('evaluation_area') == 'area_final':
+        from area_final import make_tasks
+        from area_final_schema import normalize_mode
+        mode = normalize_mode(config)
+        doc.update(fork_turn=3,total_turns=3,generation_complete=True,scope={'client_start':3,'counselor_start':4})
+        if mode == 'pairwise':
+            docs = [dict(doc,id=uuid.uuid4().hex,branch=b) for b in ('provided','withheld')]
+            tasks,manifest['skipped_pairs'] = make_tasks(docs,1,'pairwise')
+        else:
+            tasks,_ = make_tasks([doc],1,'single')
+        manifest['tasks'] = tasks
     initialize(run,manifest,docs)
     failed=0
     for task in tasks:
@@ -418,8 +520,9 @@ def argument_parser():
     ap.add_argument('--max-profiles',type=int,help='smaller balanced-pair preparation; lexicographic profile IDs, logged')
     for flag in ('workers','repeats','retries','timeout-seconds'):
         ap.add_argument('--'+flag,type=int)
-    ap.add_argument('--model');ap.add_argument('--effort')
-    ap.add_argument('--evaluation-area',type=lambda x:x if x in ('real','scope','real_strict','scope_strict') else 4 if x=='core' else 5 if x=='area5' else 6 if x=='area6' else int(x),choices=(1,2,3,4,5,6,'real','scope','real_strict','scope_strict'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, 5 또는 area5: 전체 대화 내면·공개 8축, 6: 대칭 페어 비교, real: 공개 대화의 맥락·상호작용 연결, scope: 상담scope유형분석, real_strict/scope_strict: 공개 근거 세부 판정')
+    ap.add_argument('--model');ap.add_argument('--effort');ap.add_argument('--agent',choices=AGENTS,help='평가자 CLI: codex(기본) 또는 claude. 모델명·effort도 해당 CLI에 맞춰야 한다.')
+    ap.add_argument('--evaluation-area',type=lambda x:x if x in ('real','scope','real_strict','scope_strict','area_final') else 4 if x=='core' else 5 if x=='area5' else 6 if x=='area6' else int(x),choices=(1,2,3,4,5,6,'real','scope','real_strict','scope_strict','area_final'),help='1: 기존 6축, 2: 공통 경험 추적, 3: 시간적 전개 10축, 4 또는 core: 핵심평가영역, 5 또는 area5: 전체 대화 내면·공개 8축, 6: 대칭 페어 비교, area_final: 3대축 통합 평가(single/pairwise 모드 선택), real: 공개 대화의 맥락·상호작용 연결, scope: 상담scope유형분석, real_strict/scope_strict: 공개 근거 세부 판정')
+    ap.add_argument('--final-mode',choices=('single','pairwise'),help='area_final 실행 모드 (config.json의 final_mode 덮어쓰기): single 또는 pairwise 중 하나만 실행')
     mode=ap.add_mutually_exclusive_group()
     mode.add_argument('--prepare-only','--dry-run',action='store_true',help='freeze inputs + prepare dialogue JSONs + code summaries + NA plots; no LLM calls')
     mode.add_argument('--resume',type=Path,help='retry missing/failed judgments from a frozen run')
@@ -435,10 +538,15 @@ def load_config(args):
     if config['evaluation_area']=='area6':config['evaluation_area']=6
     if config['evaluation_area']=='area5':config['evaluation_area']=5
     if config['evaluation_area']=='core':config['evaluation_area']=4
-    if config['evaluation_area'] not in ('real','scope','real_strict','scope_strict') and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4,5,6)):
-        raise ValueError('evaluation_area must be 1, 2, 3, 4, core, 5, area5, 6, area6, real, scope, real_strict or scope_strict')
-    for key in ('model','effort','workers','repeats','retries','timeout_seconds'):
+    if config['evaluation_area'] not in ('real','scope','real_strict','scope_strict','area_final') and (type(config['evaluation_area']) is not int or config['evaluation_area'] not in (1,2,3,4,5,6)):
+        raise ValueError('evaluation_area must be 1, 2, 3, 4, core, 5, area5, 6, area6, area_final, real, scope, real_strict or scope_strict')
+    if getattr(args,'final_mode',None) is not None:config['final_mode']=args.final_mode
+    if config['evaluation_area']=='area_final':
+        from area_final_schema import normalize_mode
+        config['final_mode']=normalize_mode(config)
+    for key in ('agent','model','effort','workers','repeats','retries','timeout_seconds'):
         if getattr(args,key) is not None:config[key]=getattr(args,key)
+    agent_of(config)
     for key in ('counselors','clients'):
         if getattr(args,key[:-1]) is not None:config[key]=getattr(args,key[:-1])
     for k in ('workers','repeats','timeout_seconds','max_input_chars'):
@@ -463,7 +571,7 @@ def main(argv=None):
         config=manifest['config']
         for key in ('workers','retries','timeout_seconds'):
             if getattr(args,key) is not None:config={**config,key:getattr(args,key)}
-        if any(getattr(args,k) is not None for k in ('model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root','evaluation_area')) or args.batch:
+        if any(getattr(args,k) is not None for k in ('agent','model','effort','repeats','max_profiles','counselor','client','output_dir','storage_root','evaluation_area','final_mode')) or args.batch:
             raise ValueError('Resume uses frozen input/model/rubric. Start a new run to change these.')
     else:
         run,manifest=prepare(config,args)
@@ -490,12 +598,12 @@ def main(argv=None):
         seed_kind='a3_seeds' if area==3 else 'core_anchors' if area==4 else 'anchors'
         phases=([[t for t in tasks if t['kind']==seed_kind],
                  [t for t in tasks if t['kind']!=seed_kind]] if area in (2,3,4) else [tasks])
-        if area == 5:
+        if area == 5 or (area == 'area_final' and config.get('final_mode', 'single') == 'single'):
             phases = [[t for t in tasks if not t.get('depends_on')], [t for t in tasks if t.get('depends_on')]]
         for phase_index,phase in enumerate(phases):
             if not phase:continue
             if len(phases)>1:
-                print(f'\n{area_label(area)}: '+(('내면 평가·공개 앵커 고정' if phase_index==0 else '공개 앵커 채점') if area==5 else ('공통 경험 선정' if phase_index==0 else '분기별 평가')),flush=True)
+                print(f'\n{area_label(area)}: '+(('내면·내담자 공개 평가·공개 앵커 고정' if phase_index==0 else '상담사·대화 상호작용 앵커 채점') if area=='area_final' else ('내면 평가·공개 앵커 고정' if phase_index==0 else '공개 앵커 채점') if area==5 else ('공통 경험 선정' if phase_index==0 else '분기별 평가')),flush=True)
             # Smoke the first task before opening the full queue, as in area 1.
             remaining=phase
             if phase_index==0:

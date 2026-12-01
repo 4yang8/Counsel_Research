@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-12-01T02:39:56.042908+00:00",
+  "batch_id": "1130_235357",
+  "combo": "Q4_neon6_harness4__P4_neon7_harness4",
+  "streams": [
+    "inner",
+    "episodic_index",
+    "utterance"
+  ],
+  "paired_profiles": [
+    "gold_021",
+    "gold_023",
+    "gold_024",
+    "gold_025",
+    "gold_026",
+    "gold_027",
+    "gold_028",
+    "gold_029",
+    "gold_030"
+  ],
+  "skipped_profiles": [
+    {
+      "profile_id": "gold_022",
+      "reason": "incomplete_status",
+      "detail": "withheld:failed"
+    }
+  ],
+  "embedding": {
+    "backend": "vllm",
+    "vllm_url": "http://192.168.0.41:8002/v1",
+    "model_name": "Qwen/Qwen3-Embedding-4B",
+    "batch_size": 32,
+    "timeout": 120,
+    "api_key_env": "",
+    "model_path": "/home2/sjyang114/.cache/huggingface/hub/models--Qwen--Qwen3-Embedding-4B",
+    "device": "auto",
+    "cpu_threads": 32,
+    "resolved_device": "remote",
+    "model_fingerprint": "5eb9fb9803eee6c7"
+  },
+  "embedding_dim": 2560,
+  "metrics_config": {
+    "long_range_lags": [
+      5,
+      10,
+      15
+    ],
+    "early_window_turns": 5,
+    "late_window_turns": 5,
+    "inner_to_utterance_max_lag": 3
+  }
+}

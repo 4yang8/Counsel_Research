@@ -43,9 +43,17 @@ from area2_schema import SCHEMAS as AREA2_SCHEMAS
 SCHEMAS.update(AREA2_SCHEMAS)
 from area3_schema import SCHEMAS as AREA3_SCHEMAS
 SCHEMAS.update(AREA3_SCHEMAS)
+from area_final_schema import SCHEMAS as AREA_FINAL_SCHEMAS
+SCHEMAS.update(AREA_FINAL_SCHEMAS)
 
 
 def validate(result,packet,kind):
+    if kind in AREA_FINAL_SCHEMAS:
+        from area_final_validation import review
+        clean,audit = review(result,packet,kind)
+        if audit['quality']=='unusable':
+            raise ValueError('유효한 area_final 평가 항목 없음')
+        return clean
     if kind in AREA6_SCHEMAS:
         from area6_validation import review
         clean,audit = review(result,packet,kind)

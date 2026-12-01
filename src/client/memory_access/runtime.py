@@ -33,6 +33,8 @@ LABELS.update(Q4_neon3_base='침묵·단답 검토', Q4_neon3_pace='회기 시�
 LABELS['Q4_neon2'] = '짧은 기억 단서 · 자율 원문 조회 · 내담자 시점 검토'
 LABELS['Q4_neon'] = '경량 색인 · 자율 기억 조회 · 공개 발화 검토'
 LABELS['Q4_neon7'] = '초반 경계 유지와 재확인'
+LABELS['Q4_neon6_harness5'] = '프로필별 말투 공유 · 회기 지속 · 확장 비공개 노트'
+LABELS['Q4_neon6_harness4'] = '내담자 말투 캐시 · 회기 지속 · 확장 비공개 노트'
 LABELS['Q4_neon6_harness3'] = '초반 핵심 노트 보호 · 1인칭 노트 문체 검토'
 LABELS['Q4_neon6_harness2'] = '초반 핵심 노트 보호 · 선택 갱신'
 LABELS['Q4_neon6_harness'] = '공개 회기 요약 · 자율 비공개 노트'

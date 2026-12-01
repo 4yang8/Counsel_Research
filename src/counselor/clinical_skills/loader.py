@@ -12,25 +12,30 @@ SKILLS = {
 }
 
 
-def skill_catalog():
-    return [dict(id=k, title=v[0], when_to_use=v[1]) for k, v in SKILLS.items()]
+def skill_catalog(*, ongoing=False, deepening_v2=False):
+    return [dict(id='life_scene_deepening_v2' if deepening_v2 and k == 'life_scene_deepening' else k,
+                 title=v[0], when_to_use=v[1]) for k, v in SKILLS.items()
+            if not ongoing or k != 'delayed_disclosure_and_closing']
 
 
-def load_skill(skill_id):
-    if skill_id not in SKILLS:
+def load_skill(skill_id, *, ongoing=False, deepening_v2=False):
+    if deepening_v2 and skill_id == 'life_scene_deepening':
+        skill_id = 'life_scene_deepening_v2'
+    if skill_id not in {s['id'] for s in skill_catalog(ongoing=ongoing, deepening_v2=deepening_v2)}:
         raise ValueError('목차에서 임상 스킬을 선택하세요.')
     return (DIRECTORY / (skill_id + '.md')).read_text(encoding='utf-8').strip()
 
 
-def select_clinical_skill(data, latest):
+def select_clinical_skill(data, latest, *, ongoing=False, deepening_v2=False):
     turn = data['current_turn']
-    if turn >= data.get('planned_turns', 30) - 3:
+    deepening = 'life_scene_deepening_v2' if deepening_v2 else 'life_scene_deepening'
+    if not ongoing and turn >= data.get('planned_turns', 30) - 3:
         return 'delayed_disclosure_and_closing'
     if any(s['kind'] == 'proposal_tuning_saturated' for s in data['runtime_stall_signals']):
-        return 'life_scene_deepening'
+        return deepening
     if 'proposal_boundary' in data['route_reasons'] or HESITATION.search(latest):
         return 'boundary_attunement'
     if data['route'] == 'full':
         return 'scope_negotiation'
-    return 'opening_rapport' if turn <= 4 else 'life_scene_deepening'
+    return 'opening_rapport' if turn <= 4 else deepening
 

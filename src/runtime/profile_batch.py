@@ -32,7 +32,7 @@ DEFAULT_DIRECTORY = str(PROJECT_ROOT / 'resources/001-100')
 OPENING = '오늘 상담에서 어떤 이야기를 나누고 싶으신가요?'
 TERMINAL = ('completed', 'failed', 'cancelled', 'interrupted')
 # P3q, P3rs and P3rs_sub return a counselor-side record with each utterance; the other choices are single prompts.
-BATCH_COUNSELORS = (*counselors.SINGLE_PROMPT_PATHS, 'P3q', 'P3rs', 'P3rs_sub', *RS_VERSIONS, 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS)
+BATCH_COUNSELORS = (*counselors.SINGLE_PROMPT_PATHS, 'P3q', 'P3rs', 'P3rs_sub', *RS_VERSIONS, 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', 'P4_neon7_harness4', 'P4_neon7_harness5', *NEON3_COUNSELORS)
 
 
 def initialize(server):
@@ -346,7 +346,7 @@ def advance(server, config, session, backend, runtime, builder, cancelled, obser
             if isinstance(checkpoint, dict) and checkpoint.get('version') == 'P3q':
                 # Analysis-only mark of the revisited client turn; public_dialogue stays role + content.
                 extra['revisit'] = copy.deepcopy(checkpoint['revisits'][-1])
-            elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS):
+            elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', 'P4_neon7_harness4', 'P4_neon7_harness5', *NEON3_COUNSELORS):
                 extra['debate_strategy'] = checkpoint['records'][-1]['strategy']
             elif isinstance(checkpoint, dict) and checkpoint.get('version') in ('P3rs', 'P3rs_sub', *RS_VERSIONS):
                 # Counselor-side note of the withdrawal marker seen and the rupture explored.
@@ -387,12 +387,14 @@ def work(server, job, backend, runtime, builder, flag, shared_pool=None):
         body = {**copy.deepcopy(job['request']), 'scenario': scenario, 'experiment_version': row['version']}
         if row.get('branch') in compare_branch.BRANCHES:
             body['compare_memory_mode'] = row['branch']
-        if row['version'] in ('Q4_neon3_pace', 'Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', 'Q4_edit3_pace'):
+        if row['version'] == 'Q4_neon6_harness5':
+            body['profile_hash'] = row['profile_hash']
+        if row['version'] in ('Q4_neon3_pace', 'Q4_neon4', 'Q4_neon5', 'Q4_neon6', 'Q4_neon6_harness', 'Q4_neon7', 'Q4_neon6_harness2', 'Q4_neon6_harness3', 'Q4_neon6_harness4', 'Q4_neon6_harness5', 'Q4_edit3_pace'):
             body['planned_turns'] = job['options']['turns']
         target=dialogue_target(server,job,row)
         session = pairs.create(server, cfg, body, runtime, builder,storage_target=target)
         session['batch_managed'] = job['id']
-        if session['counselor_version'] in ('P4_edit2', 'P4_edit3', 'P4_edit4', 'P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness', 'P4_edit8', 'P4_edit7_harness2', 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', *NEON3_COUNSELORS):
+        if session['counselor_version'] in ('P4_edit2', 'P4_edit3', 'P4_edit4', 'P4_edit5', 'P4_edit6', 'P4_edit7', 'P4_edit7_harness', 'P4_edit8', 'P4_edit7_harness2', 'P4_edit7_harness3', 'P4_edit7_harness4', 'P4_neon', 'P4_neon2', 'P4_neon4', 'P4_neon5', 'P4_neon6', 'P4_neon7', 'P4_neon7_harness', 'P4_neon8', 'P4_neon7_harness2', 'P4_neon7_harness3', 'P4_neon7_harness4', 'P4_neon7_harness5', *NEON3_COUNSELORS):
             session['planned_turns'] = job['options']['turns']
         if row.get('branch'):
             session['compare'] = {'branch': row['branch'], 'fork_turn': job['options']['fork_turn']}

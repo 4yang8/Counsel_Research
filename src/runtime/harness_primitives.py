@@ -10,7 +10,7 @@ PRIVATE_KINDS = ('boundary', 'tension', 'trust', 'event_memory')
 PUBLIC_KINDS = ('client_boundary', 'life_pattern', 'agreed_work', 'open_thread')
 
 
-def public_thread(public, turn, previous, summarize=None):
+def public_thread(public, turn, previous, summarize=None, *, gapless_window=False):
     """A missing callback projects the last committed cache for request preview."""
     nh.public_only(public)
     for row in public:
@@ -31,7 +31,8 @@ def public_thread(public, turn, previous, summarize=None):
         validate(result, SUMMARY)
         summary, through = result['session_compaction'], cutoff
     cache = dict(session_compaction=summary, compacted_through_turn=through)
-    window = public if turn <= 14 else [r for r in public if r['turn'] > cutoff]
+    window_start = through if gapless_window else cutoff
+    window = public if turn <= 14 else [r for r in public if r['turn'] > window_start]
     return dict(session_compaction=summary, **{'[Recent Dialogue Window]': window}), cache, dict(
         compaction_triggered=triggered, compacted_through_turn=through)
 
@@ -71,9 +72,12 @@ def normalize_note_field(value, field, kinds, warnings):
     return {**value, field:clean}
 
 
-def apply_note_ops(previous, ops, turn, *, private=False, protect_early_core=False):
+def apply_note_ops(previous, ops, turn, *, private=False, protect_early_core=False,
+                   cap_override=None, resolved_cap_override=None):
     """Stage valid edits independently and retain diagnostics for ignored edits."""
     prefix, kinds, cap = ('N', PRIVATE_KINDS, 8) if private else ('C', PUBLIC_KINDS, 6)
+    cap = cap if cap_override is None else cap_override
+    resolved_cap = (3 if private else cap) if resolved_cap_override is None else resolved_cap_override
     notes = {n['id']: dict(n) for n in previous}
     applied, warnings = [], []
     next_id = max((int(k[1:]) for k in notes), default=0) + 1
@@ -119,10 +123,12 @@ def apply_note_ops(previous, ops, turn, *, private=False, protect_early_core=Fal
         except (KeyError, TypeError, ValueError) as exc:
             warnings.append(str(exc))
     resolved = sorted((n for n in notes.values() if n['status'] == 'resolved'), key=lambda n: n['updated_turn'])
+    resolved_count = len(resolved)
     for n in resolved:
-        if len(notes) <= cap and (not private or sum(x['status']=='resolved' for x in notes.values()) <= 3):
+        if len(notes) <= cap and resolved_count <= resolved_cap:
             break
         del notes[n['id']]
+        resolved_count -= 1
     while len(notes) > cap:
         if protect_early_core:
             # Protect the earliest four active boundaries/tensions, not every early event.

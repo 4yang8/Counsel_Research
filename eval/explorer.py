@@ -18,8 +18,10 @@ HERE = Path(__file__).resolve().parent
 csv.field_size_limit(32 * 1024 * 1024)
 FIELDS = ('document', 'batch', 'client', 'counselor', 'profile', 'branch', 'generation_complete')
 MODULES = {'1': 'report', '2': 'area2_report', '3': 'area3_metrics',
-           '5': 'area5_metrics', '4': 'core_metrics', 'real': 'real_metrics', 'real_strict':'real_strict_metrics'}
-AREAS = {'6':'평가영역 6 · 대칭 페어 비교', '1': '평가영역 1', '2': '평가영역 2', '3': '평가영역 3', '4': '핵심평가영역', '5': '평가영역 5 · 전체 대화 8축',
+           '5': 'area5_metrics', '4': 'core_metrics', 'real': 'real_metrics', 'real_strict':'real_strict_metrics',
+           'area_final_single': 'area_final_metrics'}
+AREAS = {'area_final_single': 'area_final · 3대축 통합 (single)', 'area_final_pairwise': 'area_final · 3대축 페어 비교 (pairwise)',
+         '6':'평가영역 6 · 대칭 페어 비교', '1': '평가영역 1', '2': '평가영역 2', '3': '평가영역 3', '4': '핵심평가영역', '5': '평가영역 5 · 전체 대화 8축',
          'real': 'real · 공개 대화', 'scope': '상담 scope 유형분석', 'real_strict':'real_strict · 상담사 확인과 조정', 'scope_strict':'scope_strict · 후반 연결'}
 WINDOWS = {'all': '전체 대화', 'shared_origin': '공통에서 열린 장면', 'post_new': '분기 후 열린 장면',
            'common_once': '공통에서 열린 장면 · 중복 제거'}
@@ -41,6 +43,10 @@ def area_of(run):
     if (run / 'report.md').is_file():
         with (run / 'report.md').open(encoding='utf-8') as report:
             title = report.readline()
+            if title.startswith('# area_final (single) '):
+                return 'area_final_single'
+            if title.startswith('# area_final (pairwise) '):
+                return 'area_final_pairwise'
             if title.startswith('# 평가영역6 '):
                 return '6'
             if title.startswith('# 평가영역5 '):
@@ -79,22 +85,31 @@ def metadata(run):
         spec = STRICT_SCOPE_AXES if area=='scope_strict' else SCOPE_AXES
         return dict(area=area, kinds=TYPES, windows=WINDOWS,
                     axes={k:dict(label=label, categories=cats) for k,(label,cats) in spec.items()})
-    if area == '6':
-        from area6_schema import DIMS
+    if area in ('6', 'area_final_pairwise'):
         from area6_metrics import OUTCOMES
-        metrics = {dim:dict(label=label,unit='rate',axis='공개 대화' if kind=='area6_public_pair' else '내면 포함',
-                            guide=['같은 두 대화의 순서를 바꾼 뒤 양쪽 판정을 합칩니다.',
-                                   '유효한 양순서 판독 쌍 중 해당 결과의 비율입니다.',
-                                   '제공 일치 승이 미제공 일치 승보다 자주 관찰되는지, 순서 뒤집힘은 얼마나 많은지 함께 보세요.'])
-                   for kind,dims in DIMS.items() for dim,label in dims.items()}
+        if area == 'area_final_pairwise':
+            from area_final_schema import PAIR_DIMS as DIMS, PAIR_PILLAR
+            metrics = {dim:dict(label=label,unit='rate',axis=PAIR_PILLAR[dim],
+                                guide=['같은 두 대화의 순서를 바꾼 뒤 양쪽 판정을 합칩니다.',
+                                       '유효한 양순서 판독 쌍 중 해당 결과의 비율입니다.',
+                                       '제공 일치 승이 미제공 일치 승보다 자주 관찰되는지, 순서 뒤집힘은 얼마나 많은지 함께 보세요.'])
+                       for _,dims in DIMS.items() for dim,label in dims.items()}
+        else:
+            from area6_schema import DIMS
+            metrics = {dim:dict(label=label,unit='rate',axis='공개 대화' if kind=='area6_public_pair' else '내면 포함',
+                                guide=['같은 두 대화의 순서를 바꾼 뒤 양쪽 판정을 합칩니다.',
+                                       '유효한 양순서 판독 쌍 중 해당 결과의 비율입니다.',
+                                       '제공 일치 승이 미제공 일치 승보다 자주 관찰되는지, 순서 뒤집힘은 얼마나 많은지 함께 보세요.'])
+                       for kind,dims in DIMS.items() for dim,label in dims.items()}
         return dict(area=area,metrics=metrics,outcomes=OUTCOMES)
     mod = importlib.import_module(MODULES[area])
     axes = {}
+    guide_key = 'area_final' if area == 'area_final_single' else (int(area) if area.isdigit() else area)
     for filename, title, keys in mod.AXES:
-        guide = GUIDES[int(area) if area.isdigit() else area][guide_index(filename)]
+        guide = GUIDES[guide_key][guide_index(filename)]
         for key in keys:
             axes[key] = (title, guide)
-    if area == '5':
+    if area in ('5', 'area_final_single'):
         for key, index in mod.AXIS_FOR.items():
             guide = mod.GUIDES[index-1]
             if key in mod.EMERGENT:
@@ -221,7 +236,7 @@ def detail(run, document):
     turns = public_transcripts(run)[document]
     judgments = events(run).get(document, [])
     extra = {}
-    if area_of(run)=='6':
+    if area_of(run) in ('6', 'area_final_pairwise'):
         peer = next((r['peer'] for r in rows(run/'pair_details.csv') if r['document']==document),None)
         if peer:
             extra['peer_turns'] = public_transcripts(run)[peer]

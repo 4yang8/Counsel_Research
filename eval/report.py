@@ -169,6 +169,9 @@ def generate(run):
 
     run = Path(run)
     manifest = read(run/'manifest.json')
+    if manifest.get('config',{}).get('evaluation_area') == 'area_final':
+        from area_final_report import generate as generate_area_final
+        return generate_area_final(run)
     if manifest.get('config',{}).get('evaluation_area') == 6:
         from area6_report import generate as generate_pairs
         return generate_pairs(run)
@@ -285,7 +288,7 @@ def generate(run):
     figures=run/AXIS_DIR;figures.mkdir(exist_ok=True)
     draw_figures(figures,manifest['batches'],summary,points,failures,partial_count)
     lines=['# 상담 대화 평가 결과','',f'- 상태: {"완료" if not failures else "미완료 — 실패/미평가를 0점으로 처리하지 않음"}',
-           f'- 평가 설정: `{manifest["config"]["model"]}`, effort `{manifest["config"]["effort"]}`, 반복 {manifest["config"]["repeats"]}',
+           f'- 평가 설정: `{manifest["config"].get("agent","codex")}` / `{manifest["config"]["model"]}`, effort `{manifest["config"]["effort"]}`, 반복 {manifest["config"]["repeats"]}',
            f'- 평가 작업: {len(task_rows)-len(failures)}/{len(task_rows)} 유효. 대화 {len(docs)}개.',
            '- 범위: 내담자 n턴부터, 상담사 n+1턴부터. n턴 상담사 발언은 공통 생성이므로 비교 집계에서 제외.',
            '- 막대는 대화별 값의 평균, 점은 대화별 값. 반복 평가는 먼저 대화 안에서 평균. N/A는 부재/미평가이며 0점 아님.',

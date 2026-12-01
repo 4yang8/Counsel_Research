@@ -49,7 +49,7 @@ def initialize(run, manifest, docs, progress=None):
         paths[d['id']]=relative
         metadata={k:d[k] for k in ('id','batch','client','counselor','profile','branch','session','fork_turn','total_turns','planned_turns','observed_counselor_turns','generation_complete','generation_status','sources') if k in d}
         write(run/relative, {'format_version':2,'rubric_version':manifest.get('rubric_version'),'document':metadata,
-              'model':manifest['config']['model'],'effort':manifest['config']['effort'],
+              'agent':manifest['config'].get('agent','codex'),'model':manifest['config']['model'],'effort':manifest['config']['effort'],
               'evaluations':{k:[{'status':'pending'} for _ in range(n)] for k,n in sizes.get(d['id'], {}).items()}})
         if progress: progress(index,len(docs)+1)
     for task in manifest['tasks']:
@@ -83,6 +83,21 @@ def input_packet(run, task):
         if task['kind'].startswith('area6_'):
             from area6 import input_packet as pair_packet
             return pair_packet(document_index(str(Path(run).resolve())), task)
+        if task['kind'].startswith('area_final_'):
+            from area_final import PAIR_KINDS, pair_input_packet, single_input_packet
+            if task['kind'] in PAIR_KINDS:
+                return pair_input_packet(document_index(str(Path(run).resolve())), task)
+            payload = single_input_packet(doc, task)
+            if task.get('depends_on'):
+                tasks = manifest_at(str(Path(run).resolve()))['tasks']
+                dependency = next(t for t in tasks if t['id'] == task['depends_on'])
+                state = task_state(run, dependency)
+                if state['status'] != 'completed':
+                    raise ValueError('고정 앵커 추출 미완료')
+                from area_final_schema import PUBLIC_KIND_CONFIG
+                active_groups = PUBLIC_KIND_CONFIG[task['kind']][0]
+                payload['fixed_anchors'] = {k: state['result'][k] for k in active_groups.values()}
+            return payload
         if task['kind'] in ('real','real_strict'):
             from real import input_packet as real_packet
             return real_packet(doc,task)
